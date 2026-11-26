@@ -4,7 +4,7 @@ import { use, useEffect, useState } from "react";
 import { Check } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { useRequireMe } from "@/components/useMe";
-import { shekels } from "@/lib/format";
+import { apiCall, RULES_TEXT, shekels } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 type State = {
@@ -38,13 +38,13 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const send = async () => {
     setBusy(true);
     setErr(null);
-    const { data, error } = await supabaseBrowser().rpc("submit_review", { p_invoice: id, p_rating: rating, p_body: body });
+    const r = await apiCall("/api/reviews", { invoiceId: id, rating, body });
     setBusy(false);
-    if (error) {
-      const m = error.message;
-      return setErr(m === "too_late" ? "Срок для отзыва прошёл" : m === "already_written" ? "Вы уже оставили отзыв" : errorText(error));
+    if (!r.ok) {
+      const m = r.error;
+      return setErr(m === "violates_rules" ? RULES_TEXT : m === "too_late" ? "Срок для отзыва прошёл" : m === "already_written" ? "Вы уже оставили отзыв" : errorText(new Error(m === "network" ? "network" : "x")));
     }
-    setSent(data as "published" | "hidden");
+    setSent(r.data!.result as "published" | "hidden");
   };
 
   if (sent || !st.can_write) {

@@ -7,7 +7,7 @@ import { Plus } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { Sheet } from "@/components/Sheet";
 import { useRequireMe } from "@/components/useMe";
-import { publicUrl } from "@/lib/format";
+import { apiCall, publicUrl, RULES_TEXT } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Work } from "@/lib/types";
 import { resizeImage, uploadWithProgress } from "@/lib/upload";
@@ -64,21 +64,24 @@ export default function WorksEdit() {
         const blob = await resizeImage(file);
         const path = `${me.id}/${tile.id}.jpg`;
         await uploadWithProgress("works", path, blob, (p) => patch(tile.id, { progress: Math.max(0.04, p) }));
-        const { error: e2 } = await sb.from("works").update({ storage_path: path, status: "ready" }).eq("id", tile.id);
-        if (e2) throw e2;
+        // Сервер проверяет фото и только потом публикует.
+        const r = await apiCall(`/api/works/${tile.id}/publish`, {});
+        if (!r.ok) throw new Error(r.error ?? "failed");
         patch(tile.id, { storage_path: path, status: "ready", progress: undefined });
       } catch (e) {
-        await sb.from("works").delete().eq("id", tile.id);
+        const rejected = (e as Error).message === "violates_rules";
+        if (!rejected) await sb.from("works").delete().eq("id", tile.id);
         setList((l) => l!.filter((t) => t.id !== tile.id));
-        setErr(errorText(e));
+        setErr(rejected ? "Это фото нарушает правила и не опубликовано" : errorText(e));
       }
     }
   };
 
   const saveCaption = async () => {
     if (!cur) return;
-    const { error } = await sb.from("works").update({ caption: cur.caption?.trim() || null }).eq("id", cur.id);
-    if (error) setErr(errorText(error));
+    const r = await apiCall(`/api/works/${cur.id}`, { caption: cur.caption }, "PATCH");
+    if (!r.ok) setErr(r.error === "violates_rules" ? RULES_TEXT : "Не получилось сохранить подпись");
+    else setErr(null);
   };
 
   // Обложка — первая работа. Ставим выбранной позицию меньше всех.

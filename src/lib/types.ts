@@ -28,6 +28,7 @@ export type Person = {
   onboarding_step: number;
   onboarded_at: string | null;
   payout_status: "none" | "pending" | "active";
+  is_admin: boolean;
 };
 
 export type City = { id: number; name_ru: string; name_he: string };

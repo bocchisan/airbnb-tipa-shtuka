@@ -8,6 +8,7 @@ import { CityInput } from "@/components/CityInput";
 import { errorText } from "@/components/Offline";
 import { Sheet } from "@/components/Sheet";
 import { useRequireMe } from "@/components/useMe";
+import { apiCall, RULES_TEXT } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { removeAvatar, saveAvatar } from "@/lib/upload";
 
@@ -37,9 +38,20 @@ export default function EditProfile() {
     if (!name.trim() || !cityId) return setErr("Имя и город нужны, чтобы клиенты вас нашли");
     setBusy(true);
     const { error } = await supabaseBrowser().from("people")
-      .update({ name: name.trim(), city_id: cityId, area: area.trim() || null, about: about.trim() || null }).eq("id", me.id);
+      .update({ name: name.trim(), city_id: cityId, area: area.trim() || null }).eq("id", me.id);
+    if (error) {
+      setBusy(false);
+      return setErr(errorText(error));
+    }
+    // «О себе» проходит модерацию на сервере.
+    if ((about.trim() || null) !== (me.about ?? null)) {
+      const r = await apiCall("/api/profile/about", { about });
+      if (!r.ok) {
+        setBusy(false);
+        return setErr(r.error === "violates_rules" ? RULES_TEXT : "Не получилось сохранить. Попробуйте ещё раз");
+      }
+    }
     setBusy(false);
-    if (error) return setErr(errorText(error));
     router.push("/me/profile");
   };
 

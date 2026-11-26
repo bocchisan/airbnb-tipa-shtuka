@@ -104,3 +104,16 @@ export function shekels(agorot: number): string {
 export function shortDate(iso: string): string {
   return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Asia/Jerusalem" });
 }
+
+/** POST/PATCH JSON на свой сервер. Возвращает { ok, error }. */
+export async function apiCall(url: string, body: unknown, method = "POST"): Promise<{ ok: boolean; error?: string; data?: Record<string, unknown> }> {
+  try {
+    const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, error: data.error, data };
+  } catch {
+    return { ok: false, error: "network" };
+  }
+}
+
+export const RULES_TEXT = "Это нарушает правила: мат, угрозы или оскорбления. Перепишите, пожалуйста";

@@ -1,7 +1,7 @@
 // Сценарий оплаты: помощник выставляет счёт, клиент платит тестовой картой, помощник видит заработок.
 const { chromium } = require("playwright");
 const out = process.argv[2];
-const H = "00000000-0000-0000-0000-00000000000a", C = "00000000-0000-0000-0000-00000000000c";
+const H = "00000000-0000-0000-0000-00000000000a", C = "00000000-0000-0000-0000-00000000000c", A = "00000000-0000-0000-0000-0000000000ad";
 const session = (id, phone) => "base64-" + Buffer.from(JSON.stringify({
   access_token: "tok-" + id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
   refresh_token: "r", user: { id, phone, aud: "authenticated", role: "authenticated" },
@@ -86,6 +86,10 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
   await shot("7-review");
   await page.getByRole("radio", { name: "Оценка 4" }).click();
   await page.getByRole("radio", { name: "Оценка 5" }).click();
+  await page.getByLabel("Отзыв").fill("Опоздал, сука, на полчаса");
+  await page.getByRole("button", { name: "Отправить" }).click();
+  await page.getByText(/Это нарушает правила/).waitFor();
+  check(true, "отзыв с матом не принят, просит переписать");
   await page.getByLabel("Отзыв").fill("Ходит к маме каждый вторник. Всегда вовремя.");
   await page.getByRole("button", { name: "Отправить" }).click();
   await page.getByText(/опубликуется, когда Даниэль оставит свой/).waitFor();
@@ -139,7 +143,32 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
   check(await page.getByText("Отзывы клиента").isVisible(), "профиль клиента: оплаты, отзывы о ней и её отзывы");
   await shot("11-client-profile");
 
-  // 7. Оплаченный счёт по ссылке
+  // 7. Жалоба на отзыв и админка
+  await page.goto(`http://localhost:3000/h/${H}/reviews`);
+  await page.getByRole("button", { name: "Пожаловаться" }).click();
+  await page.getByRole("dialog", { name: "Жалоба на отзыв" }).getByRole("button", { name: "Отправить жалобу" }).click();
+  await page.getByText("Жалоба отправлена").waitFor();
+  check(true, "помощник пожаловался на отзыв");
+  const notAdmin = await page.goto("http://localhost:3000/admin");
+  check(notAdmin.status() === 404, "не-админу админка не открывается: " + notAdmin.status());
+  await login(A, "972500000009");
+  await page.goto("http://localhost:3000/admin");
+  await page.getByText("Жалобы · 1").waitFor();
+  await shot("12-admin-reports");
+  await page.getByRole("button", { name: "Удалить отзыв" }).click();
+  await page.getByText("Открытых жалоб нет").waitFor();
+  check(true, "админ удалил отзыв по жалобе");
+  await page.goto(`http://localhost:3000/h/${H}`);
+  await page.getByText("Отзывов пока нет").waitFor().then(() => check(true, "удалённый отзыв пропал из профиля"), () => check(false, "удалённый отзыв пропал из профиля"));
+  await page.goto("http://localhost:3000/admin?tab=people&q=Даниэль");
+  await page.getByLabel("Причина бана").fill("Мошенничество");
+  await page.getByRole("button", { name: "Забанить" }).click();
+  await page.getByText("Забанен: Мошенничество").waitFor();
+  await shot("13-admin-people");
+  const gone = await page.goto(`http://localhost:3000/h/${H}`);
+  check(gone.status() === 404, "забаненный помощник пропал: профиль " + gone.status());
+
+  // 8. Оплаченный счёт по ссылке
   await ctx.clearCookies();
   await page.goto(`http://localhost:3000/i/${invId}`);
   await page.getByText("Счёт уже оплачен").waitFor({ timeout: 8000 }).then(() => check(true, "второй человек по ссылке: «Счёт уже оплачен»"), () => check(false, "второй человек по ссылке: «Счёт уже оплачен»"));

@@ -50,6 +50,7 @@ export default function SettingsPage() {
             <span className="side">{me.payout_status === "active" ? "Подключены" : me.payout_status === "pending" ? "На проверке" : "Не подключены"}<Chevron /></span>
           </Link>
         )}
+        {me.is_admin && <Link href="/admin" className="row-link"><span>Админка</span><Chevron /></Link>}
         <Link href="/rules" className="row-link"><span>Правила</span><Chevron /></Link>
         <Link href="/privacy" className="row-link"><span>Конфиденциальность</span><Chevron /></Link>
         {SUPPORT && (

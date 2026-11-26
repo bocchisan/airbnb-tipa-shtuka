@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { shortDate } from "@/lib/format";
+import { apiCall, RULES_TEXT, shortDate } from "@/lib/format";
 import type { PublicReview } from "@/lib/reviews";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { Check } from "./Icons";
@@ -44,9 +44,9 @@ export function ReviewList({ reviews, mode, onChanged }: { reviews: PublicReview
   };
   const sendReply = async (id: string) => {
     setBusy(true);
-    const { error } = await sb.rpc("reply_review", { p_review: id, p_text: replyText });
+    const r = await apiCall(`/api/reviews/${id}/reply`, { text: replyText });
     setBusy(false);
-    if (error) return toast.show(errorText(error));
+    if (!r.ok) return toast.show(r.error === "violates_rules" ? RULES_TEXT : "Не получилось ответить. Попробуйте ещё раз");
     setReplied({ ...replied, [id]: replyText.trim() });
     setReplyTo(null);
     setReplyText("");
