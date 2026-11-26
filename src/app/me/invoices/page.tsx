@@ -8,7 +8,8 @@ import { TabBar } from "@/components/TabBar";
 import { useToast } from "@/components/Toast";
 import { useRequireMe } from "@/components/useMe";
 import { shekels, shortDate } from "@/lib/format";
-import { effectiveStatus, INVOICE_COLS, namesFor, nthByClient, type InvoiceRow } from "@/lib/invoices";
+import { effectiveStatus, INVOICE_COLS, myRatings, namesFor, nthByClient, reviewOpen, type InvoiceRow } from "@/lib/invoices";
+import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Service } from "@/lib/types";
 
@@ -31,6 +32,7 @@ function Invoices() {
   const toast = useToast();
   const [list, setList] = useState<InvoiceRow[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [ratings, setRatings] = useState<Record<string, number>>({});
   const [services, setServices] = useState<Service[]>([]);
   const [sheet, setSheet] = useState(false);
   const [what, setWhat] = useState("");
@@ -48,6 +50,7 @@ function Invoices() {
     const rows = (data ?? []) as InvoiceRow[];
     const n = await namesFor(rows.map((r) => r.client_id));
     setNames(n);
+    setRatings(await myRatings(me.id));
     setList(rows);
     // Плашка «Нина оплатила 180 ₪», если оплата пришла, пока экран открыт.
     const paidNow = rows.filter((r) => r.status === "paid");
@@ -155,7 +158,9 @@ function Invoices() {
             const n = nth[i.id];
             return (
               <Row key={i.id} title={`${who} · ${shekels(i.amount)}`}
-                sub={i.status === "refunded" ? `${i.title} · возврат` : `${i.title}, ${shortDate(i.paid_at!)}${n > 1 ? ` · ${n}-я оплата от этого клиента` : ""}`} />
+                sub={i.status === "refunded" ? `${i.title} · возврат` : `${i.title}, ${shortDate(i.paid_at!)}${n > 1 ? ` · ${n}-я оплата от этого клиента` : ""}${ratings[i.id] ? ` · ваш отзыв ★ ${ratings[i.id]}` : ""}`}>
+                {!ratings[i.id] && reviewOpen(i) && <Link href={`/review/${i.id}`} className="pill" style={{ height: 40, fontSize: 14 }}>Оставить отзыв</Link>}
+              </Row>
             );
           })}
           {closed.length > 0 && <Section title="Отменены и просрочены" />}

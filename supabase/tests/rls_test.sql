@@ -119,6 +119,62 @@ do $$ begin
 end $$;
 reset role;
 
+-- ===================== Шаг 5: отзывы вслепую =====================
+-- Новый оплаченный счёт: Мая (помощник) ← Нина (клиент b)
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+create temp table t_rv as select create_invoice('Покупки', 6000) as id;
+grant select on t_rv to anon, authenticated, service_role;
+set role service_role;
+select apply_payment((select id from t_rv), '00000000-0000-0000-0000-00000000000b', 'test', 'r3', 300);
+
+-- Нина пишет первой — отзыв скрыт
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  if (select can_write from review_state((select id from t_rv))) is not true then raise exception 'клиент не может писать'; end if;
+  if submit_review((select id from t_rv), 5, 'Всё купила, спасибо') <> 'hidden' then raise exception 'должен быть скрыт'; end if;
+  if (select count(*) from public_reviews) <> 0 then raise exception 'скрытый отзыв виден'; end if;
+  if (select count(*) from reviews) <> 1 then raise exception 'автор не видит свой отзыв'; end if;
+end $$;
+do $$ begin perform submit_review((select id from t_rv), 1, 'передумала'); raise exception 'второй отзыв';
+exception when others then if sqlerrm <> 'already_written' then raise; end if; end $$;
+do $$ begin update reviews set rating = 1; raise exception 'отзыв исправлен';
+exception when insufficient_privilege then null; end $$;
+
+-- Мая не видит отзыв Нины, пока не напишет свой
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+do $$ begin
+  if (select count(*) from reviews) <> 0 then raise exception 'помощник видит чужой отзыв до своего'; end if;
+  if (select role from review_state((select id from t_rv))) <> 'helper' then raise exception 'роль'; end if;
+  if submit_review((select id from t_rv), 4, 'Платит сразу') <> 'published' then raise exception 'оба должны опубликоваться'; end if;
+end $$;
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+do $$ begin
+  if (select count(*) from public_reviews) <> 2 then raise exception 'оба отзыва не видны'; end if;
+  if (select rating_avg from public_helpers where name = 'Мая') <> 5 then raise exception 'рейтинг помощника'; end if;
+  if (select nth_payment from public_reviews where about_helper) <> 1 then raise exception 'номер оплаты'; end if;
+  if (select paid_count from client_profile('00000000-0000-0000-0000-00000000000b')) <> 1 then raise exception 'профиль клиента'; end if;
+  if (select rating_avg from client_profile('00000000-0000-0000-0000-00000000000b')) <> 4 then raise exception 'оценка клиента'; end if;
+end $$;
+
+-- Ответ: один раз и только своему
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+select reply_review((select id from public_reviews where about_helper), 'Спасибо!');
+do $$ begin perform reply_review((select id from public_reviews where about_helper), 'ещё раз'); raise exception 'второй ответ';
+exception when others then if sqlerrm <> 'cannot_reply' then raise; end if; end $$;
+
+-- Прошло 14 дней: написавший один публикуется, второй уже не может
+reset role;
+update invoices set paid_at = now() - interval '15 days' where id = (select id from t_inv);
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+do $$ begin perform submit_review((select id from t_inv), 5, 'поздно'); raise exception 'отзыв после 14 дней';
+exception when others then if sqlerrm not in ('too_late', 'not_found') then raise; end if; end $$;
+reset role;
+
 -- Удаление аккаунта
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);

@@ -33,3 +33,16 @@ export function nthByClient(list: InvoiceRow[]): Record<string, number> {
   }
   return out;
 }
+
+const REVIEW_DAYS = 14;
+
+/** Мои оценки по счетам: { invoiceId: rating }. */
+export async function myRatings(me: string): Promise<Record<string, number>> {
+  const { data } = await supabaseBrowser().from("reviews").select("invoice_id,rating").eq("author_id", me);
+  return Object.fromEntries((data ?? []).map((r) => [r.invoice_id, r.rating]));
+}
+
+/** Можно ли ещё оставить отзыв по оплаченному счёту. */
+export function reviewOpen(i: InvoiceRow): boolean {
+  return i.status === "paid" && !!i.paid_at && Date.now() < new Date(i.paid_at).getTime() + REVIEW_DAYS * 864e5;
+}

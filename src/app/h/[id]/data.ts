@@ -1,4 +1,5 @@
 import { supabaseServer } from "@/lib/supabase/server";
+import { REVIEW_COLS, type PublicReview } from "@/lib/reviews";
 import type { Service, Work } from "@/lib/types";
 
 export type HelperPublic = {
@@ -6,10 +7,7 @@ export type HelperPublic = {
   accepting: boolean; phone: string; paid_count: number; regular_clients: number; rating_avg: number | null; review_count: number;
 };
 
-export type ReviewPublic = {
-  id: string; rating: number; body: string | null; reply: string | null; published_at: string;
-  author: { id: string; name: string | null; deleted: boolean } | null;
-};
+export type ReviewPublic = PublicReview;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -25,15 +23,10 @@ export async function loadHelper(id: string) {
   const [services, works, reviews] = await Promise.all([
     sb.from("services").select("id,title,category,unit,price,price_from,position").eq("helper_id", id).order("position").order("created_at"),
     sb.from("works").select("id,kind,storage_path,caption,position,status").eq("helper_id", id).eq("status", "ready").order("position").order("created_at"),
-    sb.from("reviews").select("id,rating,body,reply,published_at,author_id").eq("subject_id", id)
-      .not("published_at", "is", null).order("published_at", { ascending: false }).limit(1),
+    sb.from("public_reviews").select(REVIEW_COLS).eq("subject_id", id).eq("about_helper", true)
+      .order("visible_at", { ascending: false }).limit(1),
   ]);
-  let review: ReviewPublic | null = null;
-  const r = reviews.data?.[0];
-  if (r) {
-    const { data: author } = await sb.from("public_people").select("id,name,deleted").eq("id", r.author_id).maybeSingle();
-    review = { ...r, author };
-  }
+  const review = (reviews.data?.[0] ?? null) as ReviewPublic | null;
   return {
     helper: helper as HelperPublic,
     services: (services.data ?? []) as Service[],

@@ -5,7 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { Receipt } from "@/components/Icons";
 import { useRequireMe } from "@/components/useMe";
 import { plural, shekels, shortDate } from "@/lib/format";
-import { INVOICE_COLS, namesFor, type InvoiceRow } from "@/lib/invoices";
+import { INVOICE_COLS, myRatings, namesFor, reviewOpen, type InvoiceRow } from "@/lib/invoices";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 /** «Мои оплаты» клиента: все помощники, которым он платил. */
@@ -13,6 +13,7 @@ export default function PaymentsPage() {
   const { me } = useRequireMe();
   const [list, setList] = useState<InvoiceRow[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [ratings, setRatings] = useState<Record<string, number>>({});
 
   useEffect(() => {
     if (!me) return;
@@ -20,6 +21,7 @@ export default function PaymentsPage() {
       .then(async ({ data }) => {
         const rows = (data ?? []) as InvoiceRow[];
         setNames(await namesFor(rows.map((r) => r.helper_id)));
+        setRatings(await myRatings(me.id));
         setList(rows);
       });
   }, [me]);
@@ -55,11 +57,14 @@ export default function PaymentsPage() {
                 </span>
               </Link>
               {rows.map((i) => (
-                <div key={i.id} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "14px 0", borderTop: "1px solid var(--line)" }}>
+                <div key={i.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "14px 0", borderTop: "1px solid var(--line)" }}>
                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                     <div style={{ fontSize: 16, fontWeight: 600 }}>{shekels(i.amount)}{i.status === "refunded" ? " · возврат" : ""}</div>
-                    <div className="small muted">{i.title}, {shortDate(i.paid_at!)}</div>
+                    <div className="small muted">{i.title}, {shortDate(i.paid_at!)}{ratings[i.id] ? ` · ваш отзыв ★ ${ratings[i.id]}` : ""}</div>
                   </div>
+                  {!ratings[i.id] && reviewOpen(i) && (
+                    <Link href={`/review/${i.id}`} className="pill" style={{ height: 40, fontSize: 14 }}>Оставить отзыв</Link>
+                  )}
                 </div>
               ))}
             </div>

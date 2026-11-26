@@ -43,6 +43,11 @@ export function InvoiceScreen({ id }: { id: string }) {
 
   useEffect(() => { load(); }, [load]);
 
+  // Оплата подтвердилась — сразу экран отзыва, как в документе.
+  useEffect(() => {
+    if (justPaid && inv?.paid_by_me) router.replace(`/review/${id}`);
+  }, [justPaid, inv, id, router]);
+
   // Вернулись с формы карты: счёт отмечается оплаченным по сигналу от платёжки, ждём его.
   useEffect(() => {
     if (!justPaid || !inv || inv.status !== "pending" || waited >= 15) return;

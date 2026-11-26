@@ -9,7 +9,7 @@ const db = {
     { id: C, phone: "972509999999", name: null, city_id: null, photo_path: null, lang: "ru", is_adult: false, accepted_rules_at: null, banned: false, deleted_at: null, is_helper: false, area: null, about: null, accepting: true, onboarding_step: 0, onboarded_at: null, payout_status: "none" },
   ],
   services: [{ id: "s1", helper_id: H, title: "Уборка", category: "clean", unit: "hour", price: 60, price_from: false, position: 0 }, { id: "s2", helper_id: H, title: "Обед на два дня", category: "cook", unit: "once", price: 120, price_from: true, position: 1 }],
-  invoices: [], test_provider_sales: [], payment_events: [], audit_log: [],
+  invoices: [], test_provider_sales: [], payment_events: [], audit_log: [], reviews: [], reports: [],
 };
 const uid = (req) => { const m = /Bearer tok-(.+)/.exec(req.headers.authorization || ""); return m ? m[1] : null; };
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" }); res.end(body === undefined ? "" : JSON.stringify(body)); };
@@ -21,6 +21,10 @@ function filter(rows, q) {
     else if (v === "not.is.null") rows = rows.filter((r) => r[k] != null);
   }
   return rows;
+}
+function publicReviews() {
+  return db.reviews.filter((r) => r.published_at).map((r) => { const i = db.invoices.find((x) => x.id === r.invoice_id); const a = db.people.find((x) => x.id === r.author_id); const sub = db.people.find((x) => x.id === r.subject_id);
+    return { id: r.id, invoice_id: r.invoice_id, author_id: r.author_id, subject_id: r.subject_id, rating: r.rating, body: r.body, reply: r.reply, visible_at: r.published_at, about_helper: r.subject_id === i.helper_id, author_name: a.name, author_deleted: false, author_city: "Ариэль", subject_name: sub.name, nth_payment: r.subject_id === i.helper_id ? 1 : null }; });
 }
 const stats = (hid) => { const paid = db.invoices.filter((i) => i.helper_id === hid && i.status === "paid"); return paid.length; };
 const rpc = {
@@ -34,6 +38,16 @@ const rpc = {
     Object.assign(i, { status: "paid", client_id: a.p_client, provider: a.p_provider, provider_ref: a.p_ref, fee: a.p_fee, paid_at: new Date().toISOString() }); return true; },
   apply_refund: (a) => { const i = db.invoices.find((x) => x.id === a.p_invoice && x.status === "paid"); if (!i) return false; i.status = "refunded"; return true; },
   log_event: () => null,
+  review_state: (a, me) => { const i = db.invoices.find((x) => x.id === a.p_invoice && x.status === "paid" && [x.client_id, x.helper_id].includes(me)); if (!i) return [];
+    const otherId = i.client_id === me ? i.helper_id : i.client_id; const o = db.people.find((x) => x.id === otherId); const r = db.reviews.find((x) => x.invoice_id === i.id && x.author_id === me);
+    return [{ role: i.client_id === me ? "client" : "helper", other_id: o.id, other_name: o.name, amount: i.amount, paid_at: i.paid_at, deadline: null, my_rating: r ? r.rating : null, can_write: !r }]; },
+  submit_review: (a, me) => { const i = db.invoices.find((x) => x.id === a.p_invoice); if (db.reviews.some((x) => x.invoice_id === i.id && x.author_id === me)) throw "already_written";
+    const other = i.client_id === me ? i.helper_id : i.client_id; db.reviews.push({ id: randomUUID(), invoice_id: i.id, author_id: me, subject_id: other, rating: a.p_rating, body: a.p_body || null, published_at: null, reply: null, created_at: new Date().toISOString() });
+    if (db.reviews.some((x) => x.invoice_id === i.id && x.author_id === other)) { db.reviews.filter((x) => x.invoice_id === i.id).forEach((x) => (x.published_at = new Date().toISOString())); return "published"; } return "hidden"; },
+  reply_review: (a, me) => { const r = db.reviews.find((x) => x.id === a.p_review && x.subject_id === me && !x.reply && x.published_at); if (!r) throw "cannot_reply"; r.reply = a.p_text; return null; },
+  client_profile: (a) => { const p = db.people.find((x) => x.id === a.p_id); if (!p) return []; const paid = db.invoices.filter((x) => x.client_id === p.id && x.status === "paid");
+    const about = publicReviews().filter((r) => r.subject_id === p.id && !r.about_helper);
+    return [{ id: p.id, name: p.name, photo_path: null, city_ru: "Ариэль", paid_count: paid.length, helpers_count: new Set(paid.map((x) => x.helper_id)).size, rating_avg: about.length ? about.reduce((s, r) => s + r.rating, 0) / about.length : null, review_count: about.length, since: paid[0]?.paid_at ?? new Date().toISOString() }]; },
 };
 http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
@@ -49,10 +63,16 @@ http.createServer((req, res) => {
       try { return json(res, 200, rpc[fn](data || {}, me)); } catch (e) { return json(res, 400, { code: "P0001", message: String(e) }); }
     }
     const table = p.slice(9);
+    if (table === "public_reviews") { let rows = publicReviews(); for (const [k, v] of u.searchParams) if (v.startsWith("eq.")) rows = rows.filter((r) => String(r[k]) === v.slice(3)); return json(res, 200, rows); }
+    if (table === "public_helpers") { const p = db.people.find((x) => x.id === H); const rv = publicReviews().filter((r) => r.subject_id === H && r.about_helper);
+      const h = { id: H, name: p.name, photo_path: null, city_ru: "Ариэль", area: null, about: null, accepting: true, phone: p.phone, paid_count: stats(H), regular_clients: 0, rating_avg: rv.length ? rv.reduce((s, r) => s + r.rating, 0) / rv.length : null, review_count: rv.length };
+      return (req.headers.accept || "").includes("pgrst.object") ? json(res, 200, h) : json(res, 200, [h]); }
+    if (table === "works") return json(res, 200, []);
     if (table === "public_people") return json(res, 200, filter(db.people, u.searchParams).map((x) => ({ id: x.id, name: x.name, deleted: !!x.deleted_at })));
     if (!db[table]) return json(res, 404, { message: "no table " + table });
     let rows = filter(db[table], u.searchParams);
     if (!service && table === "people") rows = rows.filter((r) => r.id === me);
+    if (!service && table === "reviews") rows = rows.filter((r) => r.author_id === me);
     if (!service && table === "invoices") rows = rows.filter((r) => r.helper_id === me || r.client_id === me);
     const single = (req.headers.accept || "").includes("pgrst.object");
     if (req.method === "GET" || req.method === "HEAD") {

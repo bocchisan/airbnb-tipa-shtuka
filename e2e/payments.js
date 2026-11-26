@@ -81,13 +81,19 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
   await page.getByLabel("Номер карты").fill("4242 4242 4242 4242");
   await shot("6-card");
   await page.getByRole("button", { name: "Оплатить 180 ₪" }).click();
-  await page.waitForURL(/\/i\/.*paid=1/);
-  await page.getByText("Оплачено · 180 ₪").waitFor({ timeout: 10000 });
-  check(true, "оплата прошла → «Оплачено · 180 ₪» (по сигналу от платёжки)");
-  await shot("7-paid");
-  await page.getByRole("link", { name: "Мои оплаты" }).click();
-  await page.getByText("Уборка", { exact: false }).first().waitFor();
-  check(await page.getByText("1 оплата").isVisible(), "«Мои оплаты»: Даниэль, 1 оплата");
+  await page.waitForURL(/\/review\//, { timeout: 15000 });
+  await page.getByText("Оплачено · 180 ₪").waitFor().then(() => check(true, "оплата прошла (по сигналу от платёжки) → экран отзыва"), () => check(false, "экран отзыва после оплаты"));
+  await shot("7-review");
+  await page.getByRole("radio", { name: "Оценка 4" }).click();
+  await page.getByRole("radio", { name: "Оценка 5" }).click();
+  await page.getByLabel("Отзыв").fill("Ходит к маме каждый вторник. Всегда вовремя.");
+  await page.getByRole("button", { name: "Отправить" }).click();
+  await page.getByText(/опубликуется, когда Даниэль оставит свой/).waitFor();
+  check(true, "отзыв клиента скрыт до отзыва помощника");
+  await page.getByRole("link", { name: "Готово" }).click();
+  await page.waitForURL(/\/payments/);
+  await page.getByText(/ваш отзыв ★ 5/).waitFor();
+  check(await page.getByText("1 оплата").isVisible(), "«Мои оплаты»: Даниэль, 1 оплата, ваш отзыв ★ 5");
   await shot("8-client-payments");
 
   // 4. Подделанный и повторный сигнал
@@ -108,7 +114,32 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
   check(csv.includes("Нина") && csv.includes(";\"Уборка\";180;9;171"), "отчёт за год: " + csv.split("\n")[1]);
   await shot("9-earnings");
 
-  // 6. Оплаченный счёт по ссылке
+  // 6. Помощник пишет отзыв о клиенте — оба публикуются
+  await page.goto("http://localhost:3000/me/invoices");
+  await page.getByRole("link", { name: "Оставить отзыв" }).click();
+  await page.getByText("Клиент: Нина").waitFor();
+  await page.getByLabel("Отзыв").fill("Платит сразу, всегда на связи.");
+  await page.getByRole("button", { name: "Отправить" }).click();
+  await page.getByText("Отзывы обоих опубликованы").waitFor();
+  check(true, "помощник написал второй → оба опубликованы");
+  await page.goto(`http://localhost:3000/h/${H}`);
+  await page.getByText("Ходит к маме каждый вторник").waitFor();
+  check(await page.getByText("47 оплат").count() === 0 && await page.getByText("1 оплата · ★ 5,0").isVisible(), "профиль: «1 оплата · ★ 5,0» и отзыв Нины");
+  await page.getByRole("link", { name: "Все отзывы" }).click();
+  await page.getByRole("heading", { name: "1 отзыв" }).waitFor();
+  await page.getByRole("button", { name: "Ответить" }).click();
+  await page.getByLabel("Ответ").fill("Спасибо!");
+  await page.getByRole("button", { name: "Ответить" }).click();
+  await page.getByLabel("Ответ").waitFor({ state: "detached" });
+  check(await page.getByText("Даниэль: Спасибо!").isVisible() && await page.getByRole("button", { name: "Ответить" }).count() === 0, "ответ появился под отзывом, второй раз ответить нельзя");
+  await shot("10-all-reviews");
+  await page.getByRole("link", { name: "Нина" }).click();
+  await page.waitForURL(/\/c\//);
+  await page.getByText("Платит сразу, всегда на связи.").waitFor();
+  check(await page.getByText("Отзывы клиента").isVisible(), "профиль клиента: оплаты, отзывы о ней и её отзывы");
+  await shot("11-client-profile");
+
+  // 7. Оплаченный счёт по ссылке
   await ctx.clearCookies();
   await page.goto(`http://localhost:3000/i/${invId}`);
   await page.getByText("Счёт уже оплачен").waitFor({ timeout: 8000 }).then(() => check(true, "второй человек по ссылке: «Счёт уже оплачен»"), () => check(false, "второй человек по ссылке: «Счёт уже оплачен»"));

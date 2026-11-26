@@ -123,15 +123,17 @@ export function ProfileView({ helper, services, works, review, stats }: {
         {review ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
-              <span style={{ fontWeight: 600 }}>{review.author?.deleted ? "Пользователь удалён" : review.author?.name}</span>
+              <span>
+                {review.author_deleted ? <span style={{ fontWeight: 600 }}>Пользователь удалён</span>
+                  : <Link href={`/c/${review.author_id}`} style={{ fontWeight: 600, textDecoration: "none" }}>{review.author_name}</Link>}
+                {review.nth_payment && review.nth_payment > 1 ? <span className="muted"> · {review.nth_payment}-я оплата этому помощнику</span> : null}
+              </span>
               <span style={{ fontWeight: 500 }}>★ {review.rating}</span>
             </div>
             {review.body && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45 }}>{review.body}</p>}
-            {helper.review_count > 1 && (
-              <span className="muted" style={{ fontSize: 15 }}>
-                Всего {helper.review_count} {plural(helper.review_count, ["отзыв", "отзыва", "отзывов"])}
-              </span>
-            )}
+            <Link href={`${url}/reviews`} style={{ fontSize: 15, fontWeight: 600, textDecoration: "none", padding: "8px 0" }}>
+              {helper.review_count > 1 ? `Все ${helper.review_count} ${plural(helper.review_count, ["отзыв", "отзыва", "отзывов"])}` : "Все отзывы"}
+            </Link>
           </div>
         ) : (
           <div className="small muted">Отзывов пока нет</div>
