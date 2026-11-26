@@ -72,7 +72,7 @@ export default function ProfileTab() {
         <Link href="/me/profile/edit" className="row-link"><span>Фото, имя, о себе</span><Chevron /></Link>
         <Link href="/me/works" className="row-link">
           <span>Мои работы</span>
-          <span className="side">{counts ? `${counts.works} фото` : ""}<Chevron /></span>
+          <span className="side">{counts ? `${counts.works} фото и видео` : ""}<Chevron /></span>
         </Link>
         <Link href="/me/services" className="row-link">
           <span>Услуги и цены</span>

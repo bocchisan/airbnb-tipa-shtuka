@@ -8,7 +8,7 @@ import { Back, Check, Share } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { plural, publicUrl, servicePrice, SITE_NAME, whatsappLink } from "@/lib/format";
+import { clock, plural, publicUrl, servicePrice, SITE_NAME, whatsappLink } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Service, Work } from "@/lib/types";
 import type { HelperPublic, ReviewPublic } from "./data";
@@ -70,13 +70,19 @@ export function ProfileView({ helper, services, works, review, stats }: {
   };
 
   const firstLine = `Здравствуйте, ${helper.name}! Увидел(а) ваш профиль на ${SITE_NAME}. `;
-  const photo = work?.kind === "photo" ? publicUrl("works", work.storage_path) : null;
+  const photo = work?.kind === "video" ? work.poster_url ?? null : work ? publicUrl("works", work.storage_path) : null;
 
   return (
     <main className="screen">
       <div style={{ position: "relative", height: 280, flexShrink: 0, background: total ? "#2b2b2b" : "var(--green-soft)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
         {photo && <img src={photo} alt={work.caption || "Фото работы"} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
         {!total && <div className="small" style={{ color: "var(--green)", fontWeight: 500 }}>Фото работ пока нет</div>}
+        {work?.kind === "video" && (
+          <Link href={`${url}/video/${work.id}`} aria-label={`Смотреть видео, ${clock(work.duration_sec)}`}
+            style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: 68, height: 68, borderRadius: 34, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1 }}>
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="#1A1A1A"><path d="M8 5v14l11-7z" /></svg>
+          </Link>
+        )}
         {total > 1 && (
           <>
             <button onClick={() => setI((i + total - 1) % total)} aria-label="Предыдущая работа" style={{ position: "absolute", insetInlineStart: 0, top: 0, width: "36%", height: "100%", border: 0, background: "transparent" }} />

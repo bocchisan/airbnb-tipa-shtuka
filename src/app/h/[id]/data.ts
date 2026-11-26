@@ -22,7 +22,7 @@ export async function loadHelper(id: string) {
   if (!helper) return null;
   const [services, works, reviews] = await Promise.all([
     sb.from("services").select("id,title,category,unit,price,price_from,position").eq("helper_id", id).order("position").order("created_at"),
-    sb.from("works").select("id,kind,storage_path,caption,position,status").eq("helper_id", id).eq("status", "ready").order("position").order("created_at"),
+    sb.from("works").select("id,kind,storage_path,caption,position,status,duration_sec,poster_url,play_url,play_kind").eq("helper_id", id).eq("status", "ready").order("position").order("created_at"),
     sb.from("public_reviews").select(REVIEW_COLS).eq("subject_id", id).eq("about_helper", true)
       .order("visible_at", { ascending: false }).limit(1),
   ]);

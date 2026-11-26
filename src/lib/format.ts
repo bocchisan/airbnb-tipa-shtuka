@@ -66,7 +66,7 @@ export function statLine(paid: number, r: number | null): string {
   return r != null ? `${base} · ★ ${rating(r)}` : base;
 }
 
-export function publicUrl(bucket: "avatars" | "works", path: string | null | undefined): string | null {
+export function publicUrl(bucket: "avatars" | "works" | "videos", path: string | null | undefined): string | null {
   if (!path) return null;
   return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
 }
@@ -117,3 +117,9 @@ export async function apiCall(url: string, body: unknown, method = "POST"): Prom
 }
 
 export const RULES_TEXT = "Это нарушает правила: мат, угрозы или оскорбления. Перепишите, пожалуйста";
+
+/** 42 → «0:42» */
+export function clock(sec: number | null | undefined): string {
+  const s = Math.round(sec ?? 0);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}

@@ -1,5 +1,6 @@
 // Поддельный Supabase с состоянием в памяти: таблицы, rpc и вход. Только для проверки экранов оплаты.
 const http = require("http");
+const files = new Map(); // хранилище: "bucket/path" → { type, body }
 const { randomUUID } = require("crypto");
 const H = "00000000-0000-0000-0000-00000000000a", C = "00000000-0000-0000-0000-00000000000c", A = "00000000-0000-0000-0000-0000000000ad";
 const db = {
@@ -10,7 +11,7 @@ const db = {
     { id: A, phone: "972500000009", name: "Админ", city_id: 1, photo_path: null, lang: "ru", is_adult: true, accepted_rules_at: "2026-11-01", banned: false, deleted_at: null, is_helper: false, onboarded_at: null, payout_status: "none", is_admin: true, created_at: "2026-11-01" },
   ],
   services: [{ id: "s1", helper_id: H, title: "Уборка", category: "clean", unit: "hour", price: 60, price_from: false, position: 0 }, { id: "s2", helper_id: H, title: "Обед на два дня", category: "cook", unit: "once", price: 120, price_from: true, position: 1 }],
-  invoices: [], test_provider_sales: [], payment_events: [], audit_log: [], reviews: [], reports: [],
+  invoices: [], test_provider_sales: [], payment_events: [], audit_log: [], reviews: [], reports: [], works: [],
 };
 const uid = (req) => { const m = /Bearer tok-(.+)/.exec(req.headers.authorization || ""); return m ? m[1] : null; };
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" }); res.end(body === undefined ? "" : JSON.stringify(body)); };
@@ -65,11 +66,24 @@ const rpc = {
 http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   let body = "";
-  req.on("data", (c) => (body += c));
+  const chunks = [];
+  req.on("data", (c) => { chunks.push(c); body += c; });
   req.on("end", () => {
     if (req.method === "OPTIONS") return json(res, 200, {});
     const p = u.pathname, me = uid(req), service = /service/.test(req.headers.authorization || "");
-    const data = body ? JSON.parse(body) : null;
+    const data = body && /json/.test(req.headers["content-type"] || "") ? JSON.parse(body) : null;
+    // --- хранилище файлов
+    if (p.startsWith("/storage/v1/object/list/")) {
+      const bucket = p.slice(24); const { prefix = "", search = "" } = data || {};
+      const names = [...files.keys()].filter((k) => k.startsWith(`${bucket}/${prefix}/`)).map((k) => k.split("/").pop()).filter((n) => n.includes(search));
+      return json(res, 200, names.map((name) => ({ name, id: name })));
+    }
+    if (p.startsWith("/storage/v1/object/public/")) {
+      const f = files.get(p.slice(26)); if (!f) return json(res, 404, {});
+      res.writeHead(200, { "content-type": f.type, "content-length": f.body.length, "accept-ranges": "none", "access-control-allow-origin": "*" }); return res.end(f.body);
+    }
+    if (p.startsWith("/storage/v1/object/") && req.method === "POST") { files.set(p.slice(19), { type: req.headers["content-type"], body: Buffer.concat(chunks) }); return json(res, 200, { Key: p.slice(19) }); }
+    if (p.startsWith("/storage/v1/object/") && req.method === "DELETE") { const { prefixes = [] } = data || {}; const bucket = p.slice(19); prefixes.forEach((x) => files.delete(`${bucket}/${x}`)); return json(res, 200, []); }
     if (p === "/auth/v1/user") { const person = db.people.find((x) => x.id === me); return person ? json(res, 200, { id: me, phone: person.phone, aud: "authenticated", role: "authenticated" }) : json(res, 401, { msg: "no" }); }
     if (p.startsWith("/rest/v1/rpc/")) {
       const fn = p.slice(13);
@@ -81,11 +95,11 @@ http.createServer((req, res) => {
       if (p.banned) return (req.headers.accept || "").includes("pgrst.object") ? json(res, 406, { code: "PGRST116" }) : json(res, 200, []); const rv = publicReviews().filter((r) => r.subject_id === H && r.about_helper);
       const h = { id: H, name: p.name, photo_path: null, city_ru: "Ариэль", area: null, about: null, accepting: true, phone: p.phone, paid_count: stats(H), regular_clients: 0, rating_avg: rv.length ? rv.reduce((s, r) => s + r.rating, 0) / rv.length : null, review_count: rv.length };
       return (req.headers.accept || "").includes("pgrst.object") ? json(res, 200, h) : json(res, 200, [h]); }
-    if (table === "works") return json(res, 200, []);
     if (table === "public_people") return json(res, 200, filter(db.people, u.searchParams).map((x) => ({ id: x.id, name: x.name, deleted: !!x.deleted_at })));
     if (!db[table]) return json(res, 404, { message: "no table " + table });
     let rows = filter(db[table], u.searchParams);
     if (!service && table === "people") rows = rows.filter((r) => r.id === me);
+    if (!service && table === "works") rows = rows.filter((r) => r.helper_id === me || (r.status === "ready" && r.moderation !== "rejected"));
     if (!service && table === "reviews") rows = rows.filter((r) => r.author_id === me);
     if (!service && table === "invoices") rows = rows.filter((r) => r.helper_id === me || r.client_id === me);
     const single = (req.headers.accept || "").includes("pgrst.object");
@@ -99,9 +113,11 @@ http.createServer((req, res) => {
     if (req.method === "POST") {
       const items = Array.isArray(data) ? data : [data];
       if (table === "payment_events" && items.some((it) => db.payment_events.some((e) => e.provider === it.provider && e.event_id === it.event_id))) return json(res, 409, { code: "23505", message: "duplicate" });
-      items.forEach((it) => db[table].push({ status: "initial", id: randomUUID(), created_at: new Date().toISOString(), ...it, ...(table === "reports" ? { reporter_id: me, decision: null } : {}) }));
-      return json(res, 201, single ? items[0] : items);
+      const created = items.map((it) => ({ status: table === "works" ? "uploading" : "initial", ...(table === "works" ? { moderation: "unchecked", caption: null, storage_path: null, created_at: new Date().toISOString() } : {}), id: randomUUID(), created_at: new Date().toISOString(), ...it, ...(table === "reports" ? { reporter_id: me, decision: null } : {}) }));
+      db[table].push(...created);
+      return json(res, 201, single ? created[0] : created);
     }
+    if (req.method === "DELETE") { db[table] = db[table].filter((x) => !rows.includes(x)); return json(res, 200, []); }
     if (req.method === "PATCH") { rows.forEach((r) => Object.assign(r, data)); return json(res, 200, single ? rows[0] : rows); }
     json(res, 405, {});
   });

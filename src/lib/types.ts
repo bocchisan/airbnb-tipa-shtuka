@@ -54,4 +54,8 @@ export type Work = {
   caption: string | null;
   position: number;
   status: "uploading" | "ready";
+  duration_sec?: number | null;
+  play_url?: string | null;
+  play_kind?: "file" | "iframe" | null;
+  poster_url?: string | null;
 };

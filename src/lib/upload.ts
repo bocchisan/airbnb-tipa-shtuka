@@ -14,7 +14,7 @@ export async function resizeImage(file: Blob, max = 1600, quality = 0.85): Promi
 }
 
 /** Загрузка в хранилище с прогрессом (supabase-js прогресс не отдаёт, поэтому XHR). */
-export async function uploadWithProgress(bucket: "avatars" | "works", path: string, blob: Blob, onProgress?: (p: number) => void) {
+export async function uploadWithProgress(bucket: "avatars" | "works" | "videos", path: string, blob: Blob, onProgress?: (p: number) => void) {
   const { data } = await supabaseBrowser().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error("not_signed_in");
@@ -24,7 +24,7 @@ export async function uploadWithProgress(bucket: "avatars" | "works", path: stri
     xhr.open("POST", url);
     xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     xhr.setRequestHeader("apikey", process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
-    xhr.setRequestHeader("Content-Type", blob.type || "image/jpeg");
+    xhr.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
     xhr.setRequestHeader("cache-control", "max-age=31536000");
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
     xhr.onload = () => (xhr.status < 300 ? ok() : fail(new Error(`upload ${xhr.status}`)));
