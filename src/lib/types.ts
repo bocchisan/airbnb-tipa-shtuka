@@ -27,7 +27,7 @@ export type Person = {
   accepting: boolean;
   onboarding_step: number;
   onboarded_at: string | null;
-  payme_approved: boolean;
+  payout_status: "none" | "pending" | "active";
 };
 
 export type City = { id: number; name_ru: string; name_he: string };

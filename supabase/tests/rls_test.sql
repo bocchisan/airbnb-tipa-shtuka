@@ -15,7 +15,7 @@ exception when others then if sqlerrm <> 'service_missing' then raise; end if; e
 insert into services (helper_id, title, category, unit, price) values (auth.uid(), 'Уборка', 'clean', 'hour', 60);
 select finish_onboarding();
 -- Нельзя выдать себе бан/одобрение платёжки/телефон
-do $$ begin update people set payme_approved = true where id = auth.uid(); raise exception 'payme_approved обновился';
+do $$ begin update people set payout_status = 'active' where id = auth.uid(); raise exception 'payout_status обновился';
 exception when insufficient_privilege then null; end $$;
 do $$ begin update people set phone = '1' where id = auth.uid(); raise exception 'phone обновился';
 exception when insufficient_privilege then null; end $$;
@@ -58,13 +58,74 @@ do $$ begin
   if (select count(*) from public_helpers) <> 1 then raise exception 'профиль пропал'; end if;
 end $$;
 
+-- ===================== Шаг 4: счета и оплата =====================
+reset role;
+insert into auth.users (id, phone) values ('00000000-0000-0000-0000-00000000000e', '972500000003');  -- помощник Мая
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000e', false);
+update people set name = 'Мая', city_id = 1, is_adult = true, accepted_rules_at = now(), is_helper = true where id = auth.uid();
+insert into services (helper_id, title, category, unit, price) values (auth.uid(), 'Покупки', 'shop', 'hour', 55);
+select finish_onboarding();
+do $$ begin perform create_invoice('Покупки', 5000); raise exception 'счёт без выплат';
+exception when others then if sqlerrm <> 'payouts_not_connected' then raise; end if; end $$;
+reset role;
+update people set payout_status = 'pending' where id = '00000000-0000-0000-0000-00000000000e';
+set role authenticated;
+do $$ begin perform create_invoice('Покупки', 1999); raise exception 'счёт меньше 20';
+exception when others then if sqlerrm <> 'amount_too_small' then raise; end if; end $$;
+create temp table t_inv as select create_invoice('Покупки, 26 ноября', 18000) as id, create_invoice('Второй', 5000) as id2;
+grant select on t_inv to anon, authenticated, service_role;
+select cancel_invoice((select id2 from t_inv));
+
+-- Клиент открывает ссылку без входа
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+do $$ declare r record; begin
+  select * into r from get_invoice_public((select id from t_inv));
+  if r.amount <> 18000 or r.status <> 'pending' or r.helper_name <> 'Мая' then raise exception 'счёт по ссылке: %', r; end if;
+  if (select status from get_invoice_public((select id2 from t_inv))) <> 'cancelled' then raise exception 'отменённый'; end if;
+  if (select count(*) from invoices) <> 0 then raise exception 'аноним видит счета'; end if;
+end $$;
+do $$ begin perform apply_payment((select id from t_inv), '00000000-0000-0000-0000-00000000000b', 'test', 'r1', 900); raise exception 'аноним отметил оплату';
+exception when insufficient_privilege then null; end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin perform apply_payment((select id from t_inv), auth.uid(), 'test', 'r1', 900); raise exception 'клиент отметил оплату сам';
+exception when insufficient_privilege then null; end $$;
+
+-- Сервер получил сигнал и перепроверил платёж
+set role service_role;
+do $$ begin
+  if not apply_payment((select id from t_inv), '00000000-0000-0000-0000-00000000000b', 'test', 'r1', 900) then raise exception 'оплата не прошла'; end if;
+  if apply_payment((select id from t_inv), '00000000-0000-0000-0000-00000000000b', 'test', 'r1', 900) then raise exception 'второй сигнал учтён'; end if;
+  if apply_payment((select id2 from t_inv), '00000000-0000-0000-0000-00000000000e', 'test', 'r2', 0) then raise exception 'оплатил свой счёт'; end if;
+end $$;
+set role anon;
+do $$ begin
+  if (select paid_count from public_helpers where name = 'Мая') <> 1 then raise exception 'счётчик не вырос'; end if;
+end $$;
+set role authenticated;
+do $$ begin
+  if (select count(*) from invoices) <> 1 then raise exception 'клиент не видит оплаченный счёт'; end if;
+  if not (select paid_by_me from get_invoice_public((select id from t_inv))) then raise exception 'paid_by_me'; end if;
+end $$;
+set role service_role;
+do $$ begin
+  if not apply_refund((select id from t_inv), 'chargeback') then raise exception 'возврат'; end if;
+end $$;
+set role anon;
+do $$ begin
+  if (select paid_count from public_helpers where name = 'Мая') <> 0 then raise exception 'счётчик не уменьшился'; end if;
+end $$;
+reset role;
+
 -- Удаление аккаунта
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
 select anonymize_my_account();
 set role anon;
 do $$ begin
-  if (select count(*) from public_helpers) <> 0 then raise exception 'удалённый виден'; end if;
+  if exists (select 1 from public_helpers where id = '00000000-0000-0000-0000-00000000000a') then raise exception 'удалённый виден'; end if;
   if (select name from public_people where id = '00000000-0000-0000-0000-00000000000a') is not null then raise exception 'имя осталось'; end if;
 end $$;
 reset role;

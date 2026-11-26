@@ -13,8 +13,8 @@ export const Chevron = ({ size = 18 }: P) => (
 export const Search = ({ size = 20 }: P) => (
   <svg {...base(size)}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
 );
-export const Check = ({ size = 20 }: P) => (
-  <svg {...base(size)} stroke="#0F5C4C" strokeWidth={2.5}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+export const Check = ({ size = 20, color = "#0F5C4C" }: P & { color?: string }) => (
+  <svg {...base(size)} stroke={color} strokeWidth={2.5}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
 );
 export const Share = ({ size = 20 }: P) => (
   <svg {...base(size)}><path d="M12 15V4" /><path d="M8 8l4-4 4 4" /><path d="M5 13v6h14v-6" /></svg>

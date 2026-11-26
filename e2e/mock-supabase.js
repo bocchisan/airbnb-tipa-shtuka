@@ -1,0 +1,71 @@
+// Поддельный Supabase с состоянием в памяти: таблицы, rpc и вход. Только для проверки экранов оплаты.
+const http = require("http");
+const { randomUUID } = require("crypto");
+const H = "00000000-0000-0000-0000-00000000000a", C = "00000000-0000-0000-0000-00000000000c";
+const db = {
+  cities: [{ id: 1, name_ru: "Ариэль", name_he: "אריאל" }, { id: 2, name_ru: "Баркан", name_he: "ברקן" }],
+  people: [
+    { id: H, phone: "972501234567", name: "Даниэль", city_id: 1, photo_path: null, lang: "ru", is_adult: true, accepted_rules_at: "2026-11-01", banned: false, deleted_at: null, is_helper: true, area: null, about: null, accepting: true, onboarding_step: 5, onboarded_at: "2026-11-01", payout_status: "none", payout_account_id: null, payout_provider: null },
+    { id: C, phone: "972509999999", name: null, city_id: null, photo_path: null, lang: "ru", is_adult: false, accepted_rules_at: null, banned: false, deleted_at: null, is_helper: false, area: null, about: null, accepting: true, onboarding_step: 0, onboarded_at: null, payout_status: "none" },
+  ],
+  services: [{ id: "s1", helper_id: H, title: "Уборка", category: "clean", unit: "hour", price: 60, price_from: false, position: 0 }, { id: "s2", helper_id: H, title: "Обед на два дня", category: "cook", unit: "once", price: 120, price_from: true, position: 1 }],
+  invoices: [], test_provider_sales: [], payment_events: [], audit_log: [],
+};
+const uid = (req) => { const m = /Bearer tok-(.+)/.exec(req.headers.authorization || ""); return m ? m[1] : null; };
+const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" }); res.end(body === undefined ? "" : JSON.stringify(body)); };
+function filter(rows, q) {
+  for (const [k, v] of q) {
+    if (["select", "order", "limit", "offset", "columns", "on_conflict"].includes(k)) continue;
+    if (v.startsWith("eq.")) rows = rows.filter((r) => String(r[k]) === v.slice(3));
+    else if (v.startsWith("in.(")) { const set = v.slice(4, -1).split(",").map((x) => x.replace(/"/g, "")); rows = rows.filter((r) => set.includes(String(r[k]))); }
+    else if (v === "not.is.null") rows = rows.filter((r) => r[k] != null);
+  }
+  return rows;
+}
+const stats = (hid) => { const paid = db.invoices.filter((i) => i.helper_id === hid && i.status === "paid"); return paid.length; };
+const rpc = {
+  get_invoice_public: (a, me) => { const i = db.invoices.find((x) => x.id === a.p_id); if (!i) return []; const p = db.people.find((x) => x.id === i.helper_id);
+    const st = i.status === "pending" && new Date(i.expires_at) < new Date() ? "expired" : i.status;
+    return [{ id: i.id, title: i.title, amount: i.amount, status: st, created_at: i.created_at, helper_id: p.id, helper_name: p.name, helper_photo: null, helper_paid_count: stats(p.id), helper_rating: null, is_own: i.helper_id === me, paid_by_me: !!me && i.client_id === me }]; },
+  create_invoice: (a, me) => { const p = db.people.find((x) => x.id === me); if (p.payout_status === "none") throw "payouts_not_connected"; if (a.p_amount < 2000) throw "amount_too_small";
+    const id = randomUUID(); db.invoices.push({ id, helper_id: me, client_id: null, title: a.p_title, amount: a.p_amount, status: "pending", fee: null, provider: null, provider_ref: null, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), paid_at: null }); return id; },
+  cancel_invoice: (a, me) => { const i = db.invoices.find((x) => x.id === a.p_id && x.helper_id === me && x.status === "pending"); if (!i) throw "cannot_cancel"; i.status = "cancelled"; return null; },
+  apply_payment: (a) => { const i = db.invoices.find((x) => x.id === a.p_invoice && ["pending", "expired", "cancelled"].includes(x.status) && x.helper_id !== a.p_client); if (!i) return false;
+    Object.assign(i, { status: "paid", client_id: a.p_client, provider: a.p_provider, provider_ref: a.p_ref, fee: a.p_fee, paid_at: new Date().toISOString() }); return true; },
+  apply_refund: (a) => { const i = db.invoices.find((x) => x.id === a.p_invoice && x.status === "paid"); if (!i) return false; i.status = "refunded"; return true; },
+  log_event: () => null,
+};
+http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  let body = "";
+  req.on("data", (c) => (body += c));
+  req.on("end", () => {
+    if (req.method === "OPTIONS") return json(res, 200, {});
+    const p = u.pathname, me = uid(req), service = /service/.test(req.headers.authorization || "");
+    const data = body ? JSON.parse(body) : null;
+    if (p === "/auth/v1/user") { const person = db.people.find((x) => x.id === me); return person ? json(res, 200, { id: me, phone: person.phone, aud: "authenticated", role: "authenticated" }) : json(res, 401, { msg: "no" }); }
+    if (p.startsWith("/rest/v1/rpc/")) {
+      const fn = p.slice(13);
+      try { return json(res, 200, rpc[fn](data || {}, me)); } catch (e) { return json(res, 400, { code: "P0001", message: String(e) }); }
+    }
+    const table = p.slice(9);
+    if (table === "public_people") return json(res, 200, filter(db.people, u.searchParams).map((x) => ({ id: x.id, name: x.name, deleted: !!x.deleted_at })));
+    if (!db[table]) return json(res, 404, { message: "no table " + table });
+    let rows = filter(db[table], u.searchParams);
+    if (!service && table === "people") rows = rows.filter((r) => r.id === me);
+    if (!service && table === "invoices") rows = rows.filter((r) => r.helper_id === me || r.client_id === me);
+    const single = (req.headers.accept || "").includes("pgrst.object");
+    if (req.method === "GET" || req.method === "HEAD") {
+      if (single) return rows.length ? json(res, 200, rows[0]) : json(res, 406, { code: "PGRST116", message: "0 rows" });
+      return json(res, 200, rows);
+    }
+    if (req.method === "POST") {
+      const items = Array.isArray(data) ? data : [data];
+      if (table === "payment_events" && items.some((it) => db.payment_events.some((e) => e.provider === it.provider && e.event_id === it.event_id))) return json(res, 409, { code: "23505", message: "duplicate" });
+      items.forEach((it) => db[table].push({ status: "initial", ...it }));
+      return json(res, 201, single ? items[0] : items);
+    }
+    if (req.method === "PATCH") { rows.forEach((r) => Object.assign(r, data)); return json(res, 200, single ? rows[0] : rows); }
+    json(res, 405, {});
+  });
+}).listen(54321, () => console.log("mock2 on 54321"));

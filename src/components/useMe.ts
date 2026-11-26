@@ -4,7 +4,7 @@ import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Person } from "@/lib/types";
 
 const COLS =
-  "id,phone,name,city_id,photo_path,lang,is_adult,accepted_rules_at,banned,is_helper,area,about,accepting,onboarding_step,onboarded_at,payme_approved";
+  "id,phone,name,city_id,photo_path,lang,is_adult,accepted_rules_at,banned,is_helper,area,about,accepting,onboarding_step,onboarded_at,payout_status";
 
 /** Текущий человек. undefined — ещё грузится, null — не вошёл. */
 export function useMe() {

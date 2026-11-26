@@ -44,7 +44,12 @@ export default function SettingsPage() {
         <h1 className="title" style={{ marginBottom: 12 }}>Настройки</h1>
         <Link href="/settings/language" className="row-link"><span>Язык</span><span className="side">{LANGS[me.lang]}<Chevron /></span></Link>
         <div className="row-link"><span>Телефон</span><span className="side">{prettyPhone(me.phone)}</span></div>
-        {me.onboarded_at && <div className="row-link"><span>Выплаты</span><span className="side">Скоро</span></div>}
+        {me.onboarded_at && (
+          <Link href="/me/invoices" className="row-link">
+            <span>Выплаты</span>
+            <span className="side">{me.payout_status === "active" ? "Подключены" : me.payout_status === "pending" ? "На проверке" : "Не подключены"}<Chevron /></span>
+          </Link>
+        )}
         <Link href="/rules" className="row-link"><span>Правила</span><Chevron /></Link>
         <Link href="/privacy" className="row-link"><span>Конфиденциальность</span><Chevron /></Link>
         {SUPPORT && (

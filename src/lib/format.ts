@@ -94,3 +94,13 @@ export function safeNext(next: string | null | undefined, fallback = "/me"): str
   if (!next || !next.startsWith("/") || next.startsWith("//")) return fallback;
   return next;
 }
+
+/** Агороты → «180 ₪» (копейки показываем, только если есть). */
+export function shekels(agorot: number): string {
+  const v = agorot / 100;
+  return `${Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
+}
+
+export function shortDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Asia/Jerusalem" });
+}
