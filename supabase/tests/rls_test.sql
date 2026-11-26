@@ -1,0 +1,72 @@
+-- Проверка правил доступа. Запуск: supabase/tests/run.sh
+\set ON_ERROR_STOP 1
+insert into auth.users (id, phone) values
+  ('00000000-0000-0000-0000-00000000000a', '972500000001'),  -- помощник Даниэль
+  ('00000000-0000-0000-0000-00000000000b', '972500000002');  -- клиент Нина
+
+-- Даниэль регистрируется как помощник
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+update people set name = 'Даниэль', city_id = (select id from cities where name_ru = 'Ариэль'),
+  is_adult = true, accepted_rules_at = now(), is_helper = true, onboarding_step = 6
+  where id = auth.uid();
+do $$ begin perform finish_onboarding(); raise exception 'должно было упасть без услуги';
+exception when others then if sqlerrm <> 'service_missing' then raise; end if; end $$;
+insert into services (helper_id, title, category, unit, price) values (auth.uid(), 'Уборка', 'clean', 'hour', 60);
+select finish_onboarding();
+-- Нельзя выдать себе бан/одобрение платёжки/телефон
+do $$ begin update people set payme_approved = true where id = auth.uid(); raise exception 'payme_approved обновился';
+exception when insufficient_privilege then null; end $$;
+do $$ begin update people set phone = '1' where id = auth.uid(); raise exception 'phone обновился';
+exception when insufficient_privilege then null; end $$;
+do $$ begin update works set moderation = 'ok'; raise exception 'moderation обновилась';
+exception when insufficient_privilege then null; end $$;
+
+-- Аноним видит помощника в поиске, но не таблицу людей
+set role anon;
+select set_config('request.jwt.claim.sub', '', false);
+do $$ begin
+  if (select count(*) from search_helpers((select id from cities where name_ru = 'Баркан'))) <> 1 then raise exception 'поиск не нашёл'; end if;
+  if (select same_city from search_helpers((select id from cities where name_ru = 'Баркан'))) then raise exception 'не тот город'; end if;
+  if (select count(*) from search_helpers()) <> 1 then raise exception 'поиск без города'; end if;
+  if (select count(*) from people) <> 0 then raise exception 'аноним видит people'; end if;
+  if (select count(*) from services) <> 1 then raise exception 'аноним не видит услуги'; end if;
+  if (select phone from public_helpers) <> '972500000001' then raise exception 'нет телефона помощника'; end if;
+end $$;
+do $$ begin perform 1 from audit_log; raise exception 'аноним читает журнал';
+exception when insufficient_privilege then null; end $$;
+
+-- Клиент не видит чужой телефон и не правит чужие услуги
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  if (select count(*) from people) <> 1 then raise exception 'клиент видит чужих людей'; end if;
+  update services set price = 1;
+  if exists (select 1 from services where price = 1) then raise exception 'клиент поменял чужую услугу'; end if;
+  insert into reports (target_person, reason) values ('00000000-0000-0000-0000-00000000000a', 'other');
+  if (select count(*) from reports) <> 1 then raise exception 'жалоба не видна автору'; end if;
+end $$;
+do $$ begin insert into services (helper_id, title, unit) values ('00000000-0000-0000-0000-00000000000a', 'x', 'deal'); raise exception 'вставил чужую услугу';
+exception when insufficient_privilege then null; end $$;
+
+-- Выключил «Принимаю заказы» → пропал из поиска, профиль остаётся
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+update people set accepting = false where id = auth.uid();
+set role anon;
+do $$ begin
+  if (select count(*) from search_helpers(1)) <> 0 then raise exception 'выключенный в поиске'; end if;
+  if (select count(*) from public_helpers) <> 1 then raise exception 'профиль пропал'; end if;
+end $$;
+
+-- Удаление аккаунта
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+select anonymize_my_account();
+set role anon;
+do $$ begin
+  if (select count(*) from public_helpers) <> 0 then raise exception 'удалённый виден'; end if;
+  if (select name from public_people where id = '00000000-0000-0000-0000-00000000000a') is not null then raise exception 'имя осталось'; end if;
+end $$;
+reset role;
+select action from audit_log order by id;
+\echo 'ВСЕ ПРОВЕРКИ ПРОШЛИ'
