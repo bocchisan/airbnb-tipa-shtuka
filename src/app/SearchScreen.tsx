@@ -7,21 +7,21 @@ import { CityInput } from "@/components/CityInput";
 import { Check, Search } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { Sheet } from "@/components/Sheet";
-import { CATEGORIES, minPrice, plural, SITE_NAME, statLine } from "@/lib/format";
+import { switchLocale, useLocale, useT } from "@/i18n/client";
+import { CATEGORY_KEYS, cityName, minPrice, SITE_NAME, statLine } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Category, SearchRow } from "@/lib/types";
 
 type Sort = "pays" | "rating" | "price";
-const SORTS: [Sort, string][] = [
-  ["pays", "По числу оплат"],
-  ["rating", "По оценке"],
-  ["price", "Сначала дешевле"],
-];
-const CHIPS: [Category | "all", string][] = [["all", "Все"], ...CATEGORIES.map(([k, v]) => [k, k === "fix" ? "Ремонт" : v] as [Category, string])];
+const SORTS: Sort[] = ["pays", "rating", "price"];
+const CHIPS: (Category | "all")[] = ["all", ...CATEGORY_KEYS];
 const LAST_CITY = "last-city";
 
 export function SearchScreen() {
   const router = useRouter();
+  const t = useT("public");
+  const c = useT("common");
+  const locale = useLocale();
   const params = useSearchParams();
   const urlCity = Number(params.get("city")) || null;
   const [cityId, setCityId] = useState<number | null>(urlCity);
@@ -82,9 +82,12 @@ export function SearchScreen() {
       <div style={{ padding: "20px 20px 0", display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", height: 44 }}>
           <div style={{ fontSize: 20, fontWeight: 700, letterSpacing: -0.3 }}>{SITE_NAME}</div>
+          <span style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <button onClick={() => switchLocale(locale === "he" ? "ru" : "he")} lang={locale === "he" ? "ru" : "he"} style={{ border: 0, background: "transparent", fontSize: 14, color: "var(--muted)", height: 44, padding: 0 }}>{c.langSwitch}</button>
           <Link href={signedIn ? "/me" : "/login"} style={{ fontSize: 15, fontWeight: 500, textDecoration: "none", padding: "12px 0" }}>
-            {signedIn ? "Кабинет" : "Войти"}
+            {signedIn ? t.cabinet : t.signIn}
           </Link>
+          </span>
         </div>
         <label style={{ display: "flex", alignItems: "flex-start", gap: 12, minHeight: 56, padding: "0 18px", border: "1px solid var(--border)", borderRadius: 28, boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
           <span style={{ height: 54, display: "flex", alignItems: "center" }}><Search /></span>
@@ -92,20 +95,20 @@ export function SearchScreen() {
             <CityInput
               cityId={cityId}
               onPick={(c) => pickCity(c.id)}
-              label="Город или район"
+              label={t.cityLabel}
               className="city-search"
             />
           </div>
         </label>
         <div className="chips">
-          {CHIPS.map(([k, name]) => (
-            <button key={k} className="chip" aria-pressed={chip === k} onClick={() => setChip(k)}>{name}</button>
+          {CHIPS.map((k) => (
+            <button key={k} className="chip" aria-pressed={chip === k} onClick={() => setChip(k)}>{k === "all" ? t.all : c.categoryChip[k]}</button>
           ))}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, color: "var(--muted)" }}>
-          <span>{list ? (nobodyHere ? "Рядом" : `${n} ${plural(n, ["помощник", "помощника", "помощников"])}`) : " "}</span>
+          <span>{list ? (nobodyHere ? t.nearby : t.found(n)) : " "}</span>
           <button onClick={() => setSortOpen(true)} style={{ border: 0, background: "transparent", color: "var(--ink)", fontWeight: 500, height: 44, padding: 0, fontSize: 13 }}>
-            {SORTS.find((s) => s[0] === sort)![1]} ▾
+            {t.sorts[sort]} ▾
           </button>
         </div>
       </div>
@@ -114,18 +117,18 @@ export function SearchScreen() {
         {error && (
           <div className="empty">
             <div className="text">{error}</div>
-            <button className="pill" onClick={load}>Повторить</button>
+            <button className="pill" onClick={load}>{c.retry}</button>
           </div>
         )}
         {!error && !list && <Skeleton />}
         {nobodyHere && (
           <div style={{ padding: "16px 0", borderTop: "1px solid var(--line)" }}>
-            <div style={{ fontSize: 17, fontWeight: 600 }}>Здесь пока никого нет</div>
-            {n > 0 && <div className="small muted" style={{ marginTop: 4 }}>Помощники из соседних городов</div>}
+            <div style={{ fontSize: 17, fontWeight: 600 }}>{t.nobodyHere}</div>
+            {n > 0 && <div className="small muted" style={{ marginTop: 4 }}>{t.fromNeighbours}</div>}
           </div>
         )}
         {list && !nobodyHere && n === 0 && (
-          <div className="empty"><div className="text">Пока никого не нашлось</div></div>
+          <div className="empty"><div className="text">{t.nobody}</div></div>
         )}
         {list?.map((r) => {
           const price = minPrice(r.services);
@@ -138,13 +141,13 @@ export function SearchScreen() {
                   {r.services.map((s) => s.title).join(", ")}
                 </div>
                 <div className="small" style={{ fontWeight: 500, color: r.paid_count ? "var(--ink)" : "var(--green)" }}>
-                  {statLine(r.paid_count, r.rating_avg)}
-                  {nobodyHere && <span className="muted" style={{ fontWeight: 400 }}> · {r.city_ru}{r.distance_km != null ? `, ${r.distance_km} км` : ""}</span>}
+                  {statLine(r.paid_count, r.rating_avg, locale)}
+                  {nobodyHere && <span className="muted" style={{ fontWeight: 400 }}> · {cityName(r, locale)}{r.distance_km != null ? `, ${t.km(r.distance_km)}` : ""}</span>}
                 </div>
               </div>
               {price != null && (
                 <div style={{ fontSize: 15, fontWeight: 600, whiteSpace: "nowrap" }}>
-                  <span style={{ fontWeight: 400, color: "var(--muted)" }}>от </span>{price} ₪
+                  <span style={{ fontWeight: 400, color: "var(--muted)" }}>{t.from}</span>{price} ₪
                 </div>
               )}
             </Link>
@@ -153,15 +156,15 @@ export function SearchScreen() {
       </div>
 
       <div style={{ padding: "12px 20px 24px", borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14 }}>
-        <span className="muted">Ищете подработку?</span>
-        <Link href="/join" style={{ fontWeight: 600, textDecoration: "none", padding: "12px 0" }}>Стать помощником</Link>
+        <span className="muted">{t.lookingForWork}</span>
+        <Link href="/join" style={{ fontWeight: 600, textDecoration: "none", padding: "12px 0" }}>{t.becomeHelper}</Link>
       </div>
 
-      <Sheet open={sortOpen} onClose={() => setSortOpen(false)} label="Сортировка">
-        <h2 className="sheet-title">Сортировка</h2>
-        {SORTS.map(([k, name]) => (
+      <Sheet open={sortOpen} onClose={() => setSortOpen(false)} label={t.sortTitle}>
+        <h2 className="sheet-title">{t.sortTitle}</h2>
+        {SORTS.map((k) => (
           <button key={k} className="sheet-item" style={{ fontWeight: k === sort ? 600 : 400, fontSize: 16 }} onClick={() => { setSort(k); setSortOpen(false); }}>
-            <span>{name}</span>
+            <span>{t.sorts[k]}</span>
             {k === sort && <Check />}
           </button>
         ))}
@@ -171,9 +174,10 @@ export function SearchScreen() {
 }
 
 function Skeleton() {
+  const label = useT("common").loading;
   const widths = [[96, 170], [70, 140], [84, 180], [60, 120], [100, 160], [76, 150]];
   return (
-    <div role="status" aria-label="Загрузка" className="skeleton" style={{ display: "flex", flexDirection: "column" }}>
+    <div role="status" aria-label={label} className="skeleton" style={{ display: "flex", flexDirection: "column" }}>
       {widths.map(([a, b], i) => (
         <div key={i} style={{ display: "flex", alignItems: "center", gap: 14, padding: "16px 0", borderTop: "1px solid var(--line)" }}>
           <div className="bone" style={{ width: 60, height: 60, borderRadius: 30, flexShrink: 0 }} />

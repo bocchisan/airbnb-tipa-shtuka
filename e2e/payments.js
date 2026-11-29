@@ -10,6 +10,9 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  // Сценарий проверяет русские тексты; сайт по умолчанию на иврите.
+  const ru = () => ctx.addCookies([{ name: "lang", value: "ru", domain: "localhost", path: "/" }]);
+  await ru();
   await ctx.route(/wa\.me|whatsapp/, (r) => r.fulfill({ body: "whatsapp", contentType: "text/plain" }));
   const errors = [];
   const page = await ctx.newPage();
@@ -52,6 +55,7 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
 
   // 3. Клиент: ссылка без входа
   await ctx.clearCookies();
+  await ru();
   await page.goto(`http://localhost:3000/i/${invId}`);
   await page.getByText("180 ₪").first().waitFor();
   await shot("4-invoice");
@@ -170,6 +174,7 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
 
   // 8. Оплаченный счёт по ссылке
   await ctx.clearCookies();
+  await ru();
   await page.goto(`http://localhost:3000/i/${invId}`);
   await page.getByText("Счёт уже оплачен").waitFor({ timeout: 8000 }).then(() => check(true, "второй человек по ссылке: «Счёт уже оплачен»"), () => check(false, "второй человек по ссылке: «Счёт уже оплачен»"));
   console.log("ОШИБКИ НА СТРАНИЦАХ:", errors.length ? errors : "нет");

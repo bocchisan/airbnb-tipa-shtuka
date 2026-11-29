@@ -3,7 +3,7 @@ import { REVIEW_COLS, type PublicReview } from "@/lib/reviews";
 import type { Service, Work } from "@/lib/types";
 
 export type HelperPublic = {
-  id: string; name: string; photo_path: string | null; city_ru: string; area: string | null; about: string | null;
+  id: string; name: string; photo_path: string | null; city_ru: string; city_he: string; area: string | null; about: string | null;
   accepting: boolean; phone: string; paid_count: number; regular_clients: number; rating_avg: number | null; review_count: number;
 };
 
@@ -16,7 +16,7 @@ export async function loadHelper(id: string) {
   const sb = await supabaseServer();
   const { data: helper } = await sb
     .from("public_helpers")
-    .select("id,name,photo_path,city_ru,area,about,accepting,phone,paid_count,regular_clients,rating_avg,review_count")
+    .select("id,name,photo_path,city_ru,city_he,area,about,accepting,phone,paid_count,regular_clients,rating_avg,review_count")
     .eq("id", id)
     .maybeSingle();
   if (!helper) return null;

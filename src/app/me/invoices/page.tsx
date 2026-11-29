@@ -7,6 +7,9 @@ import { Dialog, Sheet } from "@/components/Sheet";
 import { TabBar } from "@/components/TabBar";
 import { useToast } from "@/components/Toast";
 import { useRequireMe } from "@/components/useMe";
+import { useLocale, useT } from "@/i18n/client";
+import type { Locale } from "@/i18n/config";
+import money from "@/i18n/dict/money";
 import { shekels, shortDate } from "@/lib/format";
 import { effectiveStatus, INVOICE_COLS, myRatings, namesFor, nthByClient, reviewOpen, type InvoiceRow } from "@/lib/invoices";
 import Link from "next/link";
@@ -15,8 +18,8 @@ import type { Service } from "@/lib/types";
 
 const MIN_AMOUNT = 20;
 
-function waText(i: { title: string; amount: number; id: string }) {
-  return `${i.title}: ${shekels(i.amount)}. Оплатить картой: ${location.origin}/i/${i.id}`;
+function waText(i: { title: string; amount: number; id: string }, locale: Locale) {
+  return money[locale].waText(i.title, shekels(i.amount, locale), `${location.origin}/i/${i.id}`);
 }
 
 /** WhatsApp открываем в окне, созданном сразу по нажатию: иначе телефон заблокирует его как всплывающее. */
@@ -29,6 +32,8 @@ function openWhatsApp(text: string, win?: Window | null) {
 function Invoices() {
   const { me } = useRequireMe();
   const params = useSearchParams();
+  const t = useT("money");
+  const locale = useLocale();
   const toast = useToast();
   const [list, setList] = useState<InvoiceRow[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
@@ -58,12 +63,12 @@ function Invoices() {
       const fresh = paidNow.find((r) => !known.current!.has(r.id));
       if (fresh) {
         const nth = nthByClient(rows)[fresh.id];
-        setBanner(`${n[fresh.client_id!] ?? "Клиент"} оплатил(а) ${shekels(fresh.amount)}|${nth}-я оплата от этого клиента`);
+        setBanner(`${t.paidBanner(n[fresh.client_id!] ?? t.client, shekels(fresh.amount, locale))}|${t.nthFromClient(nth)}`);
         setTimeout(() => setBanner(null), 6000);
       }
     }
     known.current = new Set(paidNow.map((r) => r.id));
-  }, [me, sb]);
+  }, [me, sb, t, locale]);
 
   useEffect(() => {
     if (!me) return;
@@ -84,7 +89,7 @@ function Invoices() {
       const res = await fetch("/api/payouts/connect", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ next: "/me/invoices?new=1" }) });
       const data = await res.json().catch(() => ({}));
       if (data.url) return void (location.href = data.url);
-      return toast.show(data.error === "payments_not_configured" ? "Оплата картой пока не подключена" : "Не получилось. Попробуйте ещё раз");
+      return toast.show(data.error === "payments_not_configured" ? t.notConfigured : t.failed);
     }
     setSheet(true);
   };
@@ -101,13 +106,13 @@ function Invoices() {
     setBusy(false);
     if (error) {
       win?.close();
-      return setErr(error.message === "amount_too_small" ? `Минимум ${MIN_AMOUNT} ₪` : errorText(error));
+      return setErr(error.message === "amount_too_small" ? t.min(MIN_AMOUNT) : errorText(error));
     }
-    openWhatsApp(waText({ id: data as string, title: what.trim(), amount: agorot }), win);
+    openWhatsApp(waText({ id: data as string, title: what.trim(), amount: agorot }, locale), win);
     setSheet(false);
     setWhat("");
     setAmount("");
-    toast.show("Счёт отправлен");
+    toast.show(t.sent);
     load();
   };
 
@@ -127,45 +132,45 @@ function Invoices() {
   return (
     <main className="screen">
       <div style={{ padding: "32px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-        <h1 className="title">Счета</h1>
-        {list.length > 0 && <button className="pill solid" onClick={openNew}>Выставить счёт</button>}
+        <h1 className="title">{t.invoices}</h1>
+        {list.length > 0 && <button className="pill solid" onClick={openNew}>{t.newInvoiceBtn}</button>}
       </div>
       {me.payout_status === "pending" && (
         <div className="small" style={{ margin: "12px 20px 0", padding: "10px 14px", borderRadius: 12, background: "#f9eeda", color: "#5c3d00", lineHeight: 1.4 }}>
-          Платёжка проверяет ваши документы. Оплаты принимать можно, выплаты начнутся после проверки.
+          {t.docsCheck}
         </div>
       )}
 
       {list.length === 0 ? (
         <div className="empty">
           <div className="badge"><Receipt size={32} /></div>
-          <div className="head">Счетов пока нет</div>
-          <div className="text">Выставите счёт клиенту после первой работы</div>
-          <button className="btn" style={{ marginTop: 12 }} onClick={openNew}>Выставить счёт</button>
+          <div className="head">{t.noInvoices}</div>
+          <div className="text">{t.noInvoicesText}</div>
+          <button className="btn" style={{ marginTop: 12 }} onClick={openNew}>{t.newInvoiceBtn}</button>
         </div>
       ) : (
         <div style={{ flexGrow: 1, padding: "8px 20px 24px", display: "flex", flexDirection: "column" }}>
-          {pending.length > 0 && <Section title="Ждут оплаты" />}
+          {pending.length > 0 && <Section title={t.waiting} />}
           {pending.map((i) => (
-            <Row key={i.id} title={shekels(i.amount)} sub={`${i.title}, ${shortDate(i.created_at)}`}>
-              <button className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => openWhatsApp(waText(i))}>Напомнить</button>
-              <button className="link-btn" style={{ fontSize: 13 }} onClick={() => setCancelId(i.id)} aria-label={`Отменить счёт ${i.title}`}>Отменить</button>
+            <Row key={i.id} title={shekels(i.amount, locale)} sub={`${i.title}, ${shortDate(i.created_at, locale)}`}>
+              <button className="pill" style={{ height: 40, fontSize: 14 }} onClick={() => openWhatsApp(waText(i, locale))}>{t.remind}</button>
+              <button className="link-btn" style={{ fontSize: 13 }} onClick={() => setCancelId(i.id)} aria-label={t.cancelInvoice(i.title)}>{t.cancel}</button>
             </Row>
           ))}
-          {paid.length > 0 && <Section title="Оплачены" />}
+          {paid.length > 0 && <Section title={t.paidSection} />}
           {paid.map((i) => {
-            const who = names[i.client_id!] ?? "Клиент";
+            const who = names[i.client_id!] ?? t.client;
             const n = nth[i.id];
             return (
-              <Row key={i.id} title={`${who} · ${shekels(i.amount)}`}
-                sub={i.status === "refunded" ? `${i.title} · возврат` : `${i.title}, ${shortDate(i.paid_at!)}${n > 1 ? ` · ${n}-я оплата от этого клиента` : ""}${ratings[i.id] ? ` · ваш отзыв ★ ${ratings[i.id]}` : ""}`}>
-                {!ratings[i.id] && reviewOpen(i) && <Link href={`/review/${i.id}`} className="pill" style={{ height: 40, fontSize: 14 }}>Оставить отзыв</Link>}
+              <Row key={i.id} title={`${who} · ${shekels(i.amount, locale)}`}
+                sub={i.status === "refunded" ? `${i.title} · ${t.refund}` : `${i.title}, ${shortDate(i.paid_at!, locale)}${n > 1 ? ` · ${t.nthFromClient(n)}` : ""}${ratings[i.id] ? ` · ${t.yourReview(ratings[i.id])}` : ""}`}>
+                {!ratings[i.id] && reviewOpen(i) && <Link href={`/review/${i.id}`} className="pill" style={{ height: 40, fontSize: 14 }}>{t.leaveReview}</Link>}
               </Row>
             );
           })}
-          {closed.length > 0 && <Section title="Отменены и просрочены" />}
+          {closed.length > 0 && <Section title={t.closedSection} />}
           {closed.map((i) => (
-            <Row key={i.id} title={shekels(i.amount)} sub={`${i.title} · ${effectiveStatus(i) === "cancelled" ? "отменён" : "срок истёк"}`} muted />
+            <Row key={i.id} title={shekels(i.amount, locale)} sub={`${i.title} · ${effectiveStatus(i) === "cancelled" ? t.wasCancelled : t.wasExpired}`} muted />
           ))}
         </div>
       )}
@@ -180,11 +185,11 @@ function Invoices() {
       {toast.node}
       <TabBar active="/me/invoices" />
 
-      <Sheet open={sheet} onClose={() => setSheet(false)} label="Новый счёт">
-        <h2 className="sheet-title">Новый счёт</h2>
+      <Sheet open={sheet} onClose={() => setSheet(false)} label={t.newInvoice}>
+        <h2 className="sheet-title">{t.newInvoice}</h2>
         <form style={{ display: "flex", flexDirection: "column", gap: 14, paddingTop: 8 }} onSubmit={(e) => { e.preventDefault(); if (canSend && !busy) send(); }}>
-          <label className="field">За что
-            <input className="input" value={what} onChange={(e) => setWhat(e.target.value)} placeholder={`Например, уборка ${shortDate(new Date().toISOString())}`} maxLength={120} />
+          <label className="field">{t.forWhat}
+            <input className="input" value={what} onChange={(e) => setWhat(e.target.value)} placeholder={t.forWhatExample(shortDate(new Date().toISOString(), locale))} maxLength={120} />
           </label>
           {services.length > 0 && (
             <div className="chips wrap">
@@ -193,20 +198,20 @@ function Invoices() {
               ))}
             </div>
           )}
-          <label className="field">Сумма
+          <label className="field">{t.amount}
             <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <input className="input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, "").slice(0, 8))} placeholder="0" style={{ fontSize: 22, fontWeight: 600 }} />
+              <input className="input" inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, "").slice(0, 8))} placeholder="0" style={{ fontSize: 22, fontWeight: 600 }} />
               <span style={{ fontSize: 22, fontWeight: 500, color: "var(--muted)" }}>₪</span>
             </span>
           </label>
-          {amount && amountNum < MIN_AMOUNT && <div className="small muted">Минимум {MIN_AMOUNT} ₪</div>}
+          {amount && amountNum < MIN_AMOUNT && <div className="small muted">{t.min(MIN_AMOUNT)}</div>}
           {err && <div className="error" role="alert">{err}</div>}
-          <button className="btn" disabled={!canSend || busy}>Отправить в WhatsApp</button>
+          <button className="btn" disabled={!canSend || busy}>{t.sendWhatsApp}</button>
         </form>
       </Sheet>
 
       {cancelId && (
-        <Dialog title="Отменить счёт?" text="Клиент увидит по ссылке «Счёт отменён» и не сможет его оплатить." cta="Отменить счёт" danger onConfirm={cancel} onCancel={() => setCancelId(null)} />
+        <Dialog title={t.cancelTitle} text={t.cancelText} cta={t.cancelCta} danger onConfirm={cancel} onCancel={() => setCancelId(null)} />
       )}
     </main>
   );

@@ -42,6 +42,9 @@ const rpc = {
     Object.assign(i, { status: "paid", client_id: a.p_client, provider: a.p_provider, provider_ref: a.p_ref, fee: a.p_fee, paid_at: new Date().toISOString() }); return true; },
   apply_refund: (a) => { const i = db.invoices.find((x) => x.id === a.p_invoice && x.status === "paid"); if (!i) return false; i.status = "refunded"; return true; },
   log_event: () => null,
+  search_helpers: () => { const p = db.people.find((x) => x.id === H); if (p.banned) return [];
+    return [{ id: H, name: p.name, photo_path: null, city_ru: "Ариэль", city_he: "אריאל", area: null, paid_count: stats(H), rating_avg: null, review_count: 0, same_city: true, distance_km: 0,
+      services: db.services.filter((x) => x.helper_id === H).map(({ title, category, unit, price, price_from }) => ({ title, category, unit, price, price_from })) }]; },
   review_state: (a, me) => { const i = db.invoices.find((x) => x.id === a.p_invoice && x.status === "paid" && [x.client_id, x.helper_id].includes(me)); if (!i) return [];
     const otherId = i.client_id === me ? i.helper_id : i.client_id; const o = db.people.find((x) => x.id === otherId); const r = db.reviews.find((x) => x.invoice_id === i.id && x.author_id === me);
     return [{ role: i.client_id === me ? "client" : "helper", other_id: o.id, other_name: o.name, amount: i.amount, paid_at: i.paid_at, deadline: null, my_rating: r ? r.rating : null, can_write: !r }]; },
@@ -93,7 +96,7 @@ http.createServer((req, res) => {
     if (table === "public_reviews") { let rows = publicReviews(); for (const [k, v] of u.searchParams) if (v.startsWith("eq.")) rows = rows.filter((r) => String(r[k]) === v.slice(3)); return json(res, 200, rows); }
     if (table === "public_helpers") { const p = db.people.find((x) => x.id === H);
       if (p.banned) return (req.headers.accept || "").includes("pgrst.object") ? json(res, 406, { code: "PGRST116" }) : json(res, 200, []); const rv = publicReviews().filter((r) => r.subject_id === H && r.about_helper);
-      const h = { id: H, name: p.name, photo_path: null, city_ru: "Ариэль", area: null, about: null, accepting: true, phone: p.phone, paid_count: stats(H), regular_clients: 0, rating_avg: rv.length ? rv.reduce((s, r) => s + r.rating, 0) / rv.length : null, review_count: rv.length };
+      const h = { id: H, name: p.name, photo_path: null, city_ru: "Ариэль", city_he: "אריאל", area: null, about: null, accepting: true, phone: p.phone, paid_count: stats(H), regular_clients: 0, rating_avg: rv.length ? rv.reduce((s, r) => s + r.rating, 0) / rv.length : null, review_count: rv.length };
       return (req.headers.accept || "").includes("pgrst.object") ? json(res, 200, h) : json(res, 200, [h]); }
     if (table === "public_people") return json(res, 200, filter(db.people, u.searchParams).map((x) => ({ id: x.id, name: x.name, deleted: !!x.deleted_at })));
     if (!db[table]) return json(res, 404, { message: "no table " + table });

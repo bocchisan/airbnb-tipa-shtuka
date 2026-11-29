@@ -4,7 +4,8 @@ import { BackBar } from "@/components/BackBar";
 import { Chevron } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { useRequireMe } from "@/components/useMe";
-import { CATEGORIES, servicePrice, UNITS } from "@/lib/format";
+import { useLocale, useT } from "@/i18n/client";
+import { CATEGORY_KEYS, servicePrice, UNIT_KEYS } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Service } from "@/lib/types";
 
@@ -13,6 +14,9 @@ const toDraft = (s: Service): Draft => ({ ...s, priceText: s.price ? String(s.pr
 
 export default function ServicesPage() {
   const { me } = useRequireMe();
+  const t = useT("account");
+  const c = useT("common");
+  const locale = useLocale();
   const [list, setList] = useState<Service[] | null>(null);
   const [open, setOpen] = useState<string | "new" | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -42,7 +46,7 @@ export default function ServicesPage() {
   const valid = (d: Draft) => d.title.trim() && (d.unit === "deal" || Number(d.priceText) > 0);
 
   const save = async () => {
-    if (!draft || !valid(draft)) return setErr("Заполните название и цену");
+    if (!draft || !valid(draft)) return setErr(t.fillNamePrice);
     setBusy(true);
     const row = {
       title: draft.title.trim(), category: draft.category, unit: draft.unit,
@@ -61,7 +65,7 @@ export default function ServicesPage() {
 
   const remove = async () => {
     if (open === "new") return setOpen(null);
-    if (list.length <= 1) return setErr("Оставьте хотя бы одну услугу, иначе клиенты не поймут, чем вы помогаете");
+    if (list.length <= 1) return setErr(t.keepOne);
     setBusy(true);
     const { error } = await sb.from("services").delete().eq("id", open!);
     setBusy(false);
@@ -72,39 +76,39 @@ export default function ServicesPage() {
 
   const editor = draft && (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "16px 0 18px", borderTop: "1px solid var(--line)" }}>
-      <label className="field">Название
+      <label className="field">{t.title}
         <input className="input" style={{ borderColor: "var(--ink)" }} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} maxLength={80} autoFocus />
       </label>
-      <div className="field"><span>Категория, для фильтра в поиске</span>
-        <div className="chips wrap" role="group" aria-label="Категория">
-          {CATEGORIES.map(([k, label]) => (
-            <button key={k} className="chip" aria-pressed={draft.category === k} onClick={() => setDraft({ ...draft, category: k })}>{label}</button>
+      <div className="field"><span>{t.categoryForFilter}</span>
+        <div className="chips wrap" role="group" aria-label={t.category}>
+          {CATEGORY_KEYS.map((k) => (
+            <button key={k} className="chip" aria-pressed={draft.category === k} onClick={() => setDraft({ ...draft, category: k })}>{c.categories[k]}</button>
           ))}
-          <button className="chip" aria-pressed={draft.category === "other"} onClick={() => setDraft({ ...draft, category: "other" })}>Другое</button>
+          <button className="chip" aria-pressed={draft.category === "other"} onClick={() => setDraft({ ...draft, category: "other" })}>{c.categories.other}</button>
         </div>
       </div>
-      <div className="field"><span>Оплата</span>
-        <div role="group" aria-label="Оплата" className="seg">
-          {UNITS.map(([k, label]) => (
-            <button key={k} className="chip" aria-pressed={draft.unit === k} onClick={() => setDraft({ ...draft, unit: k })}>{label}</button>
+      <div className="field"><span>{t.payment}</span>
+        <div role="group" aria-label={t.payment} className="seg">
+          {UNIT_KEYS.map((k) => (
+            <button key={k} className="chip" aria-pressed={draft.unit === k} onClick={() => setDraft({ ...draft, unit: k })}>{c.units[k]}</button>
           ))}
         </div>
       </div>
       {draft.unit !== "deal" && (
         <div style={{ display: "flex", alignItems: "flex-end", gap: 12 }}>
-          <label className="field" style={{ flexGrow: 1 }}>Цена, ₪
-            <input className="input" inputMode="numeric" value={draft.priceText} onChange={(e) => setDraft({ ...draft, priceText: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
+          <label className="field" style={{ flexGrow: 1 }}>{t.priceShekel}
+            <input className="input" inputMode="numeric" dir="ltr" value={draft.priceText} onChange={(e) => setDraft({ ...draft, priceText: e.target.value.replace(/\D/g, "").slice(0, 6) })} />
           </label>
           <label className="check" style={{ height: 52 }}>
             <input type="checkbox" checked={draft.price_from} onChange={(e) => setDraft({ ...draft, price_from: e.target.checked })} />
-            Цена «от»
+            {t.priceFrom}
           </label>
         </div>
       )}
       {err && <div className="error" role="alert">{err}</div>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <button className="link-btn red" style={{ fontWeight: 500 }} onClick={remove} disabled={busy}>{open === "new" ? "Отмена" : "Удалить услугу"}</button>
-        <button className="pill" style={{ background: "var(--ink)", color: "#fff" }} onClick={save} disabled={busy}>Готово</button>
+        <button className="link-btn red" style={{ fontWeight: 500 }} onClick={remove} disabled={busy}>{open === "new" ? c.cancel : t.deleteService}</button>
+        <button className="pill" style={{ background: "var(--ink)", color: "#fff" }} onClick={save} disabled={busy}>{c.done}</button>
       </div>
     </div>
   );
@@ -113,13 +117,13 @@ export default function ServicesPage() {
     <main className="screen">
       <BackBar href="/me/profile" />
       <div style={{ flexGrow: 1, padding: "4px 20px 0", display: "flex", flexDirection: "column" }}>
-        <h1 className="title" style={{ marginBottom: 16 }}>Услуги и цены</h1>
+        <h1 className="title" style={{ marginBottom: 16 }}>{t.servicesAndPrices}</h1>
         {list.map((s) =>
           open === s.id ? <div key={s.id}>{editor}</div> : (
             <button key={s.id} className="row-link" style={{ minHeight: 60, borderTop: "1px solid var(--line)", borderBottom: 0 }} onClick={() => edit(s)}>
               <span style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                 <span style={{ fontWeight: 600 }}>{s.title}</span>
-                <span className="small muted">{servicePrice(s)}</span>
+                <span className="small muted">{servicePrice(s, locale)}</span>
               </span>
               <Chevron />
             </button>
@@ -130,7 +134,7 @@ export default function ServicesPage() {
       </div>
       {open !== "new" && (
         <div style={{ padding: "12px 20px 24px" }}>
-          <button className="btn outline" style={{ height: 54 }} onClick={() => edit(null)}>Добавить услугу</button>
+          <button className="btn outline" style={{ height: 54 }} onClick={() => edit(null)}>{t.addService}</button>
         </div>
       )}
     </main>

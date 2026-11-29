@@ -1,21 +1,12 @@
+import { INTL, type Locale } from "@/i18n/config";
+import common from "@/i18n/dict/common";
 import type { Category, Service, Unit } from "./types";
 
 export const SITE_NAME = process.env.NEXT_PUBLIC_SITE_NAME || "[НАЗВАНИЕ]";
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "";
 
-export const CATEGORIES: [Category, string][] = [
-  ["clean", "Уборка"],
-  ["cook", "Готовка"],
-  ["shop", "Покупки"],
-  ["escort", "Сопровождение"],
-  ["fix", "Мелкий ремонт"],
-];
-
-export const UNITS: [Unit, string][] = [
-  ["hour", "За час"],
-  ["once", "За раз"],
-  ["deal", "Договоримся"],
-];
+export const CATEGORY_KEYS: Category[] = ["clean", "cook", "shop", "escort", "fix"];
+export const UNIT_KEYS: Unit[] = ["hour", "once", "deal"];
 
 /** «050-123-4567» → «972501234567». null, если номер не похож на израильский мобильный. */
 export function normalizePhone(input: string): string | null {
@@ -34,24 +25,16 @@ export function prettyPhone(e164: string | null | undefined): string {
   return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : d;
 }
 
-/** Русское склонение: plural(3, ["оплата", "оплаты", "оплат"]) → «оплаты» */
-export function plural(n: number, forms: [string, string, string]): string {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return forms[2];
-  if (b > 1 && b < 5) return forms[1];
-  if (b === 1) return forms[0];
-  return forms[2];
+/** 4.9 → «4,9» по-русски, «4.9» на иврите. */
+export function rating(r: number | null | undefined, locale: Locale): string {
+  return r == null ? "" : new Intl.NumberFormat(INTL[locale], { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(r));
 }
 
-export function rating(r: number | null | undefined): string {
-  return r == null ? "" : Number(r).toFixed(1).replace(".", ",");
-}
-
-export function servicePrice(s: Pick<Service, "unit" | "price" | "price_from">): string {
-  if (s.unit === "deal" || s.price == null) return "договоримся";
-  const p = `${s.price_from ? "от " : ""}${s.price} ₪`;
-  return s.unit === "hour" ? `${p} за час` : p;
+export function servicePrice(s: Pick<Service, "unit" | "price" | "price_from">, locale: Locale): string {
+  const t = common[locale];
+  if (s.unit === "deal" || s.price == null) return t.deal;
+  const p = `${s.price_from ? t.from : ""}${s.price} ₪`;
+  return s.unit === "hour" ? `${p} ${t.perHour}` : p;
 }
 
 /** Самая низкая цена среди услуг, для строки поиска. */
@@ -60,10 +43,22 @@ export function minPrice(services: Service[]): number | null {
   return prices.length ? Math.min(...prices) : null;
 }
 
-export function statLine(paid: number, r: number | null): string {
-  if (!paid) return "Новый помощник";
-  const base = `${paid} ${plural(paid, ["оплата", "оплаты", "оплат"])}`;
-  return r != null ? `${base} · ★ ${rating(r)}` : base;
+/** «47 оплат · ★ 4,9» или «Новый помощник». */
+export function statLine(paid: number, r: number | null, locale: Locale): string {
+  const t = common[locale];
+  if (!paid) return t.newHelper;
+  return r != null ? `${t.payments(paid)} · ★ ${rating(r, locale)}` : t.payments(paid);
+}
+
+/** Название города на языке страницы. */
+export function cityName(
+  c: { name_ru?: string | null; name_he?: string | null; city_ru?: string | null; city_he?: string | null } | null | undefined,
+  locale: Locale,
+): string {
+  if (!c) return "";
+  const ru = c.name_ru ?? c.city_ru ?? "";
+  const he = c.name_he ?? c.city_he ?? "";
+  return (locale === "he" ? he : ru) || ru || he;
 }
 
 export function publicUrl(bucket: "avatars" | "works" | "videos", path: string | null | undefined): string | null {
@@ -95,14 +90,24 @@ export function safeNext(next: string | null | undefined, fallback = "/me"): str
   return next;
 }
 
-/** Агороты → «180 ₪» (копейки показываем, только если есть). */
-export function shekels(agorot: number): string {
+/** Агороты → «180 ₪» (копейки — только если есть). */
+export function shekels(agorot: number, locale: Locale): string {
   const v = agorot / 100;
-  return `${Number.isInteger(v) ? v.toLocaleString("ru-RU") : v.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₪`;
+  const n = new Intl.NumberFormat(INTL[locale], Number.isInteger(v) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  return `${n} ₪`;
 }
 
-export function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "Asia/Jerusalem" });
+export function shortDate(iso: string, locale: Locale): string {
+  return new Date(iso).toLocaleDateString(INTL[locale], { day: "numeric", month: "long", timeZone: "Asia/Jerusalem" });
+}
+
+/** «ноября 2026» / «נובמבר 2026» — для «с …». */
+export function monthYear(iso: string, locale: Locale): string {
+  if (locale === "ru") {
+    // месяц в родительном падеже даёт только формат с числом — число убираем
+    return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }).replace(/^\d+\s/, "").replace(/\s?г\.$/, "");
+  }
+  return new Date(iso).toLocaleDateString(INTL[locale], { month: "long", year: "numeric" });
 }
 
 /** POST/PATCH JSON на свой сервер. Возвращает { ok, error }. */
@@ -115,8 +120,6 @@ export async function apiCall(url: string, body: unknown, method = "POST"): Prom
     return { ok: false, error: "network" };
   }
 }
-
-export const RULES_TEXT = "Это нарушает правила: мат, угрозы или оскорбления. Перепишите, пожалуйста";
 
 /** 42 → «0:42» */
 export function clock(sec: number | null | undefined): string {

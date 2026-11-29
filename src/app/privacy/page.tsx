@@ -1,14 +1,17 @@
 import { BackBar } from "@/components/BackBar";
+import { getT } from "@/i18n/server";
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const { t } = await getT("account");
+  const [a, b, c] = t.privacyText;
   return (
     <main className="screen">
       <BackBar href="/" />
       <div className="body" style={{ fontSize: 15, lineHeight: 1.55 }}>
-        <h1 className="title">Конфиденциальность</h1>
-        <p style={{ margin: 0 }}>Мы храним телефон, имя, город и фото. Телефон помощника виден всем, потому что на него ведёт кнопка WhatsApp. Телефоны клиентов никому не показываются.</p>
-        <p style={{ margin: 0 }}>Данные карт хранятся у платёжной системы, не у нас.</p>
-        <p className="muted" style={{ margin: 0 }}>[ПОЛНЫЙ ТЕКСТ: нужен юрист перед запуском]</p>
+        <h1 className="title">{t.privacy}</h1>
+        <p style={{ margin: 0 }}>{a}</p>
+        <p style={{ margin: 0 }}>{b}</p>
+        <p className="muted" style={{ margin: 0 }}>{c}</p>
       </div>
     </main>
   );

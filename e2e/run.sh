@@ -12,6 +12,11 @@ trap 'kill $MOCK $APP 2>/dev/null; pkill -f mock-supabase; pkill -f next-server 
 sleep 4
 node e2e/payments.js "$OUT"
 
+# Иврит — на чистых данных
+kill $MOCK; node e2e/mock-supabase.js >> "$OUT/mock.log" 2>&1 & MOCK=$!
+sleep 1
+node e2e/hebrew.js "$OUT"
+
 # Видео — на чистых данных (в сценарии оплаты помощника в конце банят)
 if command -v ffmpeg >/dev/null; then
   kill $MOCK; node e2e/mock-supabase.js >> "$OUT/mock.log" 2>&1 & MOCK=$!

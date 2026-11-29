@@ -17,7 +17,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const flagCount = flags.reviews.length + flags.replies.length + flags.works.length + flags.about.length;
 
   return (
-    <main className="screen" style={{ maxWidth: 760 }}>
+    <main className="screen" style={{ maxWidth: 760 }} lang="ru" dir="ltr">
       <div style={{ padding: "24px 20px 0", display: "flex", flexDirection: "column", gap: 16 }}>
         <h1 className="title">Админка</h1>
         <nav className="chips" aria-label="Разделы" style={{ margin: 0, padding: 0 }}>
@@ -57,7 +57,7 @@ async function Reports() {
     const who = r.target_person ?? rv?.author_id ?? wk?.helper_id ?? null;
     return (
       <Card key={r.id}>
-        <div className="small muted">{shortDate(r.created_at)} · {REASONS[r.reason]} · пожаловался(ась) {name(r.reporter_id)}</div>
+        <div className="small muted">{shortDate(r.created_at, "ru")} · {REASONS[r.reason]} · пожаловался(ась) {name(r.reporter_id)}</div>
         {r.body && <div style={{ fontSize: 15 }}>«{r.body}»</div>}
         {rv && <Quote title={`Отзыв: ${name(rv.author_id)} → ${name(rv.subject_id)} · ★ ${rv.rating}`} text={rv.body ?? "(без текста)"} />}
         {wk && <div style={{ display: "flex", gap: 12, alignItems: "center" }}>{wk.storage_path && <img src={publicUrl("works", wk.storage_path)!} alt="" style={{ width: 96, height: 96, objectFit: "cover", borderRadius: 10 }} />}<span>Работа · {name(wk.helper_id)}: {wk.caption}</span></div>}
@@ -132,7 +132,7 @@ async function People({ q }: { q: string }) {
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
             <div>
               <PersonLink id={p.id} name={p.name ?? "Без имени"} helper={!!p.onboarded_at} />
-              <div className="small muted">{prettyPhone(p.phone)} · {p.onboarded_at ? "помощник" : "клиент"}{p.created_at ? ` · с ${shortDate(p.created_at)}` : ""}</div>
+              <div className="small muted">{prettyPhone(p.phone)} · {p.onboarded_at ? "помощник" : "клиент"}{p.created_at ? ` · с ${shortDate(p.created_at, "ru")}` : ""}</div>
               {p.banned && <div className="small" style={{ color: "var(--danger)" }}>Забанен: {p.banned_reason}</div>}
             </div>
           </div>

@@ -38,6 +38,7 @@ export type SearchRow = {
   name: string;
   photo_path: string | null;
   city_ru: string;
+  city_he: string;
   area: string | null;
   paid_count: number;
   rating_avg: number | null;

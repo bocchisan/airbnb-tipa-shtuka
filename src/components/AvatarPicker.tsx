@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 
 /** Кнопки «Сделать фото» / «Выбрать из галереи»: прячут input type=file. */
 export function PhotoInputs({ onFile, children }: { onFile: (f: File) => void; children: (open: (camera: boolean) => void) => React.ReactNode }) {
@@ -26,6 +27,8 @@ const OUT = 512;
 export function Cropper({ file, onCancel, onOther, onDone }: {
   file: File; onCancel: () => void; onOther: () => void; onDone: (b: Blob) => Promise<void> | void;
 }) {
+  const t = useT("components");
+  const c = useT("common");
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [src, setSrc] = useState<string>("");
   const [zoom, setZoom] = useState(1);
@@ -109,26 +112,26 @@ export function Cropper({ file, onCancel, onOther, onDone }: {
     <div style={{ position: "fixed", inset: 0, zIndex: 80, background: "#161616", color: "#fff", display: "flex", flexDirection: "column" }}>
       <div style={{ maxWidth: "var(--page)", width: "100%", margin: "0 auto", flexGrow: 1, display: "flex", flexDirection: "column" }}>
         <div style={{ padding: "12px 20px 0", display: "flex", justifyContent: "space-between", alignItems: "center", height: 56 }}>
-          <button onClick={onCancel} style={{ border: 0, background: "transparent", color: "#7fd1bd", fontSize: 16, fontWeight: 500, height: 44 }}>Отмена</button>
-          <button onClick={onOther} style={{ border: 0, background: "transparent", color: "#7fd1bd", fontSize: 16, fontWeight: 500, height: 44 }}>Другое фото</button>
+          <button onClick={onCancel} style={{ border: 0, background: "transparent", color: "#7fd1bd", fontSize: 16, fontWeight: 500, height: 44 }}>{c.cancel}</button>
+          <button onClick={onOther} style={{ border: 0, background: "transparent", color: "#7fd1bd", fontSize: 16, fontWeight: 500, height: 44 }}>{t.cropOther}</button>
         </div>
         <div
           style={{ flexGrow: 1, position: "relative", overflow: "hidden", touchAction: "none", display: "flex", alignItems: "center", justifyContent: "center" }}
           onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
           onWheel={(e) => setZoomClamped(zoom * (e.deltaY < 0 ? 1.08 : 0.93))}
         >
-          {err && <div className="small" style={{ color: "#c4c4c4" }}>Не получилось открыть это фото</div>}
+          {err && <div className="small" style={{ color: "#c4c4c4" }}>{t.badPhoto}</div>}
           {img && (
-            <img src={src} alt="Выбранное фото" draggable={false}
+            <img src={src} alt={t.chosenPhoto} draggable={false}
               style={{ position: "absolute", left: "50%", top: "50%", width: img.naturalWidth * scale, height: img.naturalHeight * scale, maxWidth: "none",
                 transform: `translate(calc(-50% + ${pos.x}px), calc(-50% + ${pos.y}px))`, userSelect: "none", pointerEvents: "none" }} />
           )}
           <div aria-hidden="true" style={{ position: "relative", width: D, height: D, borderRadius: "50%", border: "2px solid #fff", boxShadow: "0 0 0 2000px rgba(0,0,0,0.62)", pointerEvents: "none" }} />
         </div>
         <div style={{ padding: "16px 20px 24px", display: "flex", flexDirection: "column", gap: 16, alignItems: "center" }}>
-          <div style={{ fontSize: 14, color: "#c4c4c4" }}>Двигайте и увеличивайте</div>
-          <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoomClamped(Number(e.target.value))} aria-label="Увеличение" style={{ width: "100%", accentColor: "#fff" }} />
-          <button className="btn" style={{ background: "#fff", color: "var(--ink)" }} onClick={done} disabled={!img || busy}>{busy ? "Сохраняем…" : "Готово"}</button>
+          <div style={{ fontSize: 14, color: "#c4c4c4" }}>{t.cropHint}</div>
+          <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoomClamped(Number(e.target.value))} aria-label={t.zoom} style={{ width: "100%", accentColor: "#fff" }} />
+          <button className="btn" style={{ background: "#fff", color: "var(--ink)" }} onClick={done} disabled={!img || busy}>{busy ? t.saving : c.done}</button>
         </div>
       </div>
     </div>

@@ -10,6 +10,9 @@ const check = (c, m) => console.log((c ? "OK   " : "FAIL ") + m);
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+  // Сценарий проверяет русские тексты; сайт по умолчанию на иврите.
+  const ru = () => ctx.addCookies([{ name: "lang", value: "ru", domain: "localhost", path: "/" }]);
+  await ru();
   await ctx.addCookies([{ name: "sb-localhost-auth-token", value: session(H, "972501234567"), domain: "localhost", path: "/" }]);
   const page = await ctx.newPage();
   const errors = [];

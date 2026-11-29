@@ -7,6 +7,7 @@ import { CityInput } from "@/components/CityInput";
 import { Back, Check, Receipt } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { PhoneAuth } from "@/components/PhoneAuth";
+import { useLocale, useT } from "@/i18n/client";
 import { shekels, SITE_NAME, statLine } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
@@ -17,17 +18,13 @@ type Inv = {
 };
 type Step = "view" | "auth" | "profile" | "redirect";
 
-const ERRORS: Record<string, string> = {
-  already_paid: "Счёт уже оплачен",
-  cancelled: "Счёт отменён",
-  expired: "Счёт больше не действует",
-  own_invoice: "Нельзя оплатить свой счёт",
-  banned: "Этот аккаунт заблокирован",
-  payments_not_configured: "Оплата картой пока не подключена",
-};
 
 export function InvoiceScreen({ id }: { id: string }) {
   const router = useRouter();
+  const t = useT("money");
+  const c = useT("common");
+  const locale = useLocale();
+  const ERRORS = t.errors;
   const justPaid = useSearchParams().get("paid") === "1";
   const [inv, setInv] = useState<Inv | null | undefined>(undefined);
   const [step, setStep] = useState<Step>("view");
@@ -78,19 +75,19 @@ export function InvoiceScreen({ id }: { id: string }) {
   if (inv === null) {
     return (
       <main className="screen">
-        <div className="empty"><div className="head">Счёт не найден</div><div className="text">Проверьте ссылку или попросите помощника прислать её ещё раз</div></div>
+        <div className="empty"><div className="head">{t.notFound}</div><div className="text">{t.notFoundText}</div></div>
       </main>
     );
   }
 
-  const sum = shekels(inv.amount);
+  const sum = shekels(inv.amount, locale);
   const toWhom = `${inv.helper_name} · ${sum}`;
 
   if (step === "auth") {
     return (
       <main className="screen">
         <PayHeader onBack={() => setStep("view")} text={toWhom} />
-        <PhoneAuth ctaDone="Продолжить" onDone={async () => { await load(); checkout(); }} />
+        <PhoneAuth ctaDone={c.continue} onDone={async () => { await load(); checkout(); }} />
       </main>
     );
   }
@@ -112,31 +109,31 @@ export function InvoiceScreen({ id }: { id: string }) {
           {ok ? (
             <>
               <div className="badge" style={{ width: 84, height: 84, borderRadius: 42, background: "var(--green)", color: "#fff" }}><Check size={40} color="#fff" /></div>
-              <div className="head" style={{ fontSize: 26 }}>Оплачено · {sum}</div>
-              <div className="text">{inv.helper_name} получит деньги на свой счёт</div>
+              <div className="head" style={{ fontSize: 26 }}>{t.paid(sum)}</div>
+              <div className="text">{t.willReceive(inv.helper_name)}</div>
             </>
           ) : waited < 15 ? (
             <>
-              <div className="head">Проверяем оплату…</div>
-              <div className="text">Обычно это несколько секунд</div>
+              <div className="head">{t.checking}</div>
+              <div className="text">{t.checkingText}</div>
             </>
           ) : (
             <>
-              <div className="head">Оплата ещё не подтвердилась</div>
-              <div className="text">Если деньги списались, счёт обновится сам. Ничего не нажимайте повторно</div>
-              <button className="pill" onClick={() => { setWaited(0); load(); }}>Проверить ещё раз</button>
+              <div className="head">{t.notConfirmed}</div>
+              <div className="text">{t.notConfirmedText}</div>
+              <button className="pill" onClick={() => { setWaited(0); load(); }}>{t.checkAgain}</button>
             </>
           )}
         </div>
-        {ok && <div style={{ padding: "12px 20px 24px" }}><Link href="/payments" className="btn">Мои оплаты</Link></div>}
+        {ok && <div style={{ padding: "12px 20px 24px" }}><Link href="/payments" className="btn">{t.myPayments}</Link></div>}
       </main>
     );
   }
 
   const closed =
-    inv.status === "paid" || inv.status === "refunded" ? (inv.paid_by_me ? "Вы оплатили этот счёт" : "Счёт уже оплачен") :
-    inv.status === "cancelled" ? "Счёт отменён" :
-    inv.status === "expired" ? "Счёт больше не действует" : null;
+    inv.status === "paid" || inv.status === "refunded" ? (inv.paid_by_me ? t.youPaid : t.alreadyPaid) :
+    inv.status === "cancelled" ? t.cancelled :
+    inv.status === "expired" ? t.expired : null;
 
   return (
     <main className="screen">
@@ -144,31 +141,32 @@ export function InvoiceScreen({ id }: { id: string }) {
       <div style={{ flexGrow: 1, padding: "0 24px", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, textAlign: "center" }}>
         <Avatar id={inv.helper_id} name={inv.helper_name} path={inv.helper_photo} size={72} />
         <div className="muted" style={{ fontSize: 15 }}>
-          Счёт · <Link href={`/h/${inv.helper_id}`} style={{ fontWeight: 600, textDecoration: "none" }}>{inv.helper_name}</Link>
+          {t.invoiceFrom}<Link href={`/h/${inv.helper_id}`} style={{ fontWeight: 600, textDecoration: "none" }}>{inv.helper_name}</Link>
         </div>
         <div style={{ fontSize: 56, fontWeight: 700, letterSpacing: -1.5 }}>{sum}</div>
         <div style={{ fontSize: 17 }}>{inv.title}</div>
-        <div className="small" style={{ fontWeight: 500, color: inv.helper_paid_count ? "var(--ink)" : "var(--green)" }}>{statLine(inv.helper_paid_count, inv.helper_rating)}</div>
+        <div className="small" style={{ fontWeight: 500, color: inv.helper_paid_count ? "var(--ink)" : "var(--green)" }}>{statLine(inv.helper_paid_count, inv.helper_rating, locale)}</div>
         {closed && <div style={{ marginTop: 12, fontSize: 17, fontWeight: 600 }}>{closed}</div>}
-        {inv.is_own && !closed && <div className="small muted" style={{ marginTop: 12 }}>Это ваш счёт. Отправьте ссылку клиенту, оплатить его сами вы не можете</div>}
+        {inv.is_own && !closed && <div className="small muted" style={{ marginTop: 12 }}>{t.ownInvoice}</div>}
       </div>
       <div style={{ padding: "12px 20px 24px", display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
         {err && <div className="error" role="alert">{err}</div>}
         {!closed && !inv.is_own && (
-          <button className="btn" onClick={startPay} disabled={step === "redirect"}>{step === "redirect" ? "Открываем оплату…" : `Оплатить ${sum}`}</button>
+          <button className="btn" onClick={startPay} disabled={step === "redirect"}>{step === "redirect" ? t.opening : t.pay(sum)}</button>
         )}
-        {inv.paid_by_me && <Link href="/payments" className="btn outline">Мои оплаты</Link>}
-        {inv.is_own && <button className="btn outline" onClick={() => router.push("/me/invoices")}>К моим счетам</button>}
-        {!closed && !inv.is_own && <div className="small muted" style={{ display: "flex", alignItems: "center", gap: 6 }}><Receipt size={16} />Оплата картой через защищённую платёжку</div>}
+        {inv.paid_by_me && <Link href="/payments" className="btn outline">{t.myPayments}</Link>}
+        {inv.is_own && <button className="btn outline" onClick={() => router.push("/me/invoices")}>{t.toMyInvoices}</button>}
+        {!closed && !inv.is_own && <div className="small muted" style={{ display: "flex", alignItems: "center", gap: 6 }}><Receipt size={16} />{t.secure}</div>}
       </div>
     </main>
   );
 }
 
 function PayHeader({ onBack, text }: { onBack: () => void; text: string }) {
+  const back = useT("common").back;
   return (
     <div className="topbar" style={{ justifyContent: "flex-start" }}>
-      <button className="icon-btn" aria-label="Назад" onClick={onBack}><Back /></button>
+      <button className="icon-btn" aria-label={back} onClick={onBack}><Back /></button>
       <div style={{ fontSize: 15, fontWeight: 600 }}>{text}</div>
     </div>
   );
@@ -177,6 +175,8 @@ function PayHeader({ onBack, text }: { onBack: () => void; text: string }) {
 /** Имя, город и галочки — только при первой оплате. */
 function ProfileStep({ onDone }: { onDone: () => void }) {
   const sb = supabaseBrowser();
+  const t = useT("money");
+  const c = useT("common");
   const [name, setName] = useState("");
   const [cityId, setCityId] = useState<number | null>(null);
   const [adult, setAdult] = useState(false);
@@ -212,15 +212,15 @@ function ProfileStep({ onDone }: { onDone: () => void }) {
   const ok = name.trim() && cityId && adult && rules;
   return (
     <form className="body" style={{ gap: 16, paddingTop: 12 }} onSubmit={(e) => { e.preventDefault(); if (ok && !busy) save(); }}>
-      <h1 className="title">Как вас зовут?</h1>
-      <input className="input big" placeholder="Имя" aria-label="Имя" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus />
-      <CityInput cityId={cityId} onPick={(c) => setCityId(c.id)} big label="Город" />
-      <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />Мне есть 18 лет</label>
-      <label className="check"><input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} /><span>Принимаю <Link href="/rules" target="_blank">правила</Link></span></label>
-      <div className="small muted">Имя, город и ваши отзывы видны всем</div>
+      <h1 className="title">{t.whatsYourName}</h1>
+      <input className="input big" placeholder={t.name} aria-label={t.name} autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoFocus />
+      <CityInput cityId={cityId} onPick={(x) => setCityId(x.id)} big label={t.city} />
+      <label className="check"><input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />{t.adult}</label>
+      <label className="check"><input type="checkbox" checked={rules} onChange={(e) => setRules(e.target.checked)} /><span>{t.accept}<Link href="/rules" target="_blank">{t.rules}</Link></span></label>
+      <div className="small muted">{t.publicNote}</div>
       {err && <div className="error" role="alert">{err}</div>}
       <div className="grow" />
-      <button className="btn" disabled={!ok || busy}>Продолжить</button>
+      <button className="btn" disabled={!ok || busy}>{c.continue}</button>
     </form>
   );
 }

@@ -7,7 +7,8 @@ import { Plus } from "@/components/Icons";
 import { errorText } from "@/components/Offline";
 import { Sheet } from "@/components/Sheet";
 import { useRequireMe } from "@/components/useMe";
-import { apiCall, clock, publicUrl, RULES_TEXT } from "@/lib/format";
+import { useT } from "@/i18n/client";
+import { apiCall, clock, publicUrl } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { Work } from "@/lib/types";
 import { resizeImage, uploadWithProgress } from "@/lib/upload";
@@ -17,18 +18,14 @@ const MAX_WORKS = 20;
 const MAX_VIDEO = 60;
 const COLS = "id,kind,storage_path,caption,position,status,duration_sec,poster_url,play_url,play_kind";
 
-const VIDEO_ERRORS: Record<string, string> = {
-  too_long: "Видео должно быть не длиннее минуты",
-  violates_rules: "Это видео нарушает правила и не опубликовано",
-  works_limit: `Не больше ${MAX_WORKS} работ в профиле`,
-  video_failed: "Не получилось обработать видео. Попробуйте другое",
-  still_processing: "Видео ещё обрабатывается. Загляните сюда через пару минут",
-  bad_video: "Не получилось открыть это видео",
-};
 type Tile = Work & { progress?: number; preview?: string };
 
 export default function WorksEdit() {
   const { me } = useRequireMe();
+  // t занято плиткой работы в списке, поэтому словарь — tr
+  const tr = useT("account");
+  const c = useT("common");
+  const VIDEO_ERRORS = tr.videoErrors;
   const [list, setList] = useState<Tile[] | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
@@ -57,7 +54,7 @@ export default function WorksEdit() {
     setErr(null);
     if (!files?.length) return;
     const room = MAX_WORKS - list.length;
-    if (room <= 0) return setErr(`Не больше ${MAX_WORKS} работ в профиле`);
+    if (room <= 0) return setErr(tr.worksLimit);
     let pos = list.reduce((m, t) => Math.max(m, t.position), -1);
     for (const file of Array.from(files).slice(0, room)) {
       if (file.type.startsWith("video/")) {
@@ -65,13 +62,13 @@ export default function WorksEdit() {
         continue;
       }
       if (!file.type.startsWith("image/")) {
-        setErr("Можно добавлять только фото и видео");
+        setErr(tr.onlyPhotoVideo);
         continue;
       }
       pos += 1;
       const { data, error } = await sb.from("works").insert({ helper_id: me.id, kind: "photo", position: pos }).select("id,kind,storage_path,caption,position,status").single();
       if (error) {
-        setErr(/works_limit/.test(error.message) ? `Не больше ${MAX_WORKS} работ в профиле` : errorText(error));
+        setErr(/works_limit/.test(error.message) ? tr.worksLimit : errorText(error));
         break;
       }
       const tile: Tile = { ...(data as Work), progress: 0.04, preview: URL.createObjectURL(file) };
@@ -89,7 +86,7 @@ export default function WorksEdit() {
         const rejected = (e as Error).message === "violates_rules";
         if (!rejected) await apiCall(`/api/works/${tile.id}`, {}, "DELETE");
         setList((l) => l!.filter((t) => t.id !== tile.id));
-        setErr(rejected ? "Это фото нарушает правила и не опубликовано" : errorText(e));
+        setErr(rejected ? tr.photoRejected : errorText(e));
       }
     }
   };
@@ -123,7 +120,7 @@ export default function WorksEdit() {
   const saveCaption = async () => {
     if (!cur) return;
     const r = await apiCall(`/api/works/${cur.id}`, { caption: cur.caption }, "PATCH");
-    if (!r.ok) setErr(r.error === "violates_rules" ? RULES_TEXT : "Не получилось сохранить подпись");
+    if (!r.ok) setErr(r.error === "violates_rules" ? c.errRules : tr.captionFailed);
     else setErr(null);
   };
 
@@ -139,7 +136,7 @@ export default function WorksEdit() {
   const remove = async () => {
     if (!cur) return;
     const r = await apiCall(`/api/works/${cur.id}`, {}, "DELETE");
-    if (!r.ok) return setErr("Не получилось удалить. Попробуйте ещё раз");
+    if (!r.ok) return setErr(tr.deleteFailed);
     const rest = list.filter((t) => t.id !== cur.id);
     setList(rest);
     setSel(rest[0]?.id ?? null);
@@ -149,9 +146,9 @@ export default function WorksEdit() {
     <main className="screen">
       <BackBar href="/me/profile" />
       <div className="body">
-        <h1 className="title">Мои работы</h1>
+        <h1 className="title">{tr.myWorks}</h1>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          <button onClick={() => setSheet(true)} aria-label="Добавить фото или видео" disabled={list.length >= MAX_WORKS}
+          <button onClick={() => setSheet(true)} aria-label={tr.addWork} disabled={list.length >= MAX_WORKS}
             style={{ aspectRatio: "1", borderRadius: 12, border: "2px dashed #b5b5b5", background: "#fafafa", color: "#404040", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Plus />
           </button>
@@ -160,16 +157,16 @@ export default function WorksEdit() {
             return (
               <div key={t.id} style={{ position: "relative", aspectRatio: "1", borderRadius: 12, background: "#2b2b2b", outline: t.id === sel ? "3px solid var(--green)" : "none", outlineOffset: 2 }}>
                 {src && <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 12, opacity: t.progress != null ? 0.6 : 1 }} />}
-                <button onClick={() => setSel(t.id)} aria-label={t.caption || `Работа ${i + 1}`} aria-pressed={t.id === sel}
+                <button onClick={() => setSel(t.id)} aria-label={t.caption || tr.work(i + 1)} aria-pressed={t.id === sel}
                   style={{ position: "absolute", inset: 0, border: 0, borderRadius: 12, background: "transparent" }} />
                 {t.kind === "video" && (
                   <span style={{ position: "absolute", insetInlineEnd: 6, top: 6, padding: "2px 6px", borderRadius: 6, background: "rgba(0,0,0,0.6)", color: "#fff", fontSize: 11, fontWeight: 600, pointerEvents: "none" }}>▶ {clock(t.duration_sec)}</span>
                 )}
                 {i === 0 && t.progress == null && (
-                  <span style={{ position: "absolute", insetInlineStart: 6, bottom: 6, padding: "3px 7px", borderRadius: 7, background: "#fff", fontSize: 11, fontWeight: 600, pointerEvents: "none" }}>Обложка</span>
+                  <span style={{ position: "absolute", insetInlineStart: 6, bottom: 6, padding: "3px 7px", borderRadius: 7, background: "#fff", fontSize: 11, fontWeight: 600, pointerEvents: "none" }}>{tr.cover}</span>
                 )}
                 {t.progress != null && (
-                  <span aria-label="Загрузка" role="progressbar" aria-valuenow={Math.round(t.progress * 100)} style={{ position: "absolute", insetInline: 10, bottom: 10, height: 5, borderRadius: 3, background: "rgba(255,255,255,0.25)" }}>
+                  <span aria-label={tr.uploading} role="progressbar" aria-valuenow={Math.round(t.progress * 100)} style={{ position: "absolute", insetInline: 10, bottom: 10, height: 5, borderRadius: 3, background: "rgba(255,255,255,0.25)" }}>
                     <span style={{ display: "block", height: 5, borderRadius: 3, background: "#fff", width: `${t.progress * 100}%`, transition: "width 0.2s" }} />
                   </span>
                 )}
@@ -180,28 +177,28 @@ export default function WorksEdit() {
         {err && <div className="error" role="alert">{err}</div>}
         {cur && (
           <>
-            <label className="field">Подпись
-              <input className="input" value={cur.caption ?? ""} placeholder={cur.kind === "video" ? "Что на видео" : "Что на фото"} maxLength={120}
+            <label className="field">{tr.caption}
+              <input className="input" value={cur.caption ?? ""} placeholder={cur.kind === "video" ? tr.whatVideo : tr.whatPhoto} maxLength={120}
                 onChange={(e) => patch(cur.id, { caption: e.target.value })} onBlur={saveCaption} />
             </label>
             <div style={{ display: "flex", gap: 24 }}>
-              <button className="link-btn ink" onClick={makeCover} disabled={list[0]?.id === cur.id}>Сделать обложкой</button>
-              <button className="link-btn red" onClick={remove}>Удалить</button>
+              <button className="link-btn ink" onClick={makeCover} disabled={list[0]?.id === cur.id}>{tr.makeCover}</button>
+              <button className="link-btn red" onClick={remove}>{c.remove}</button>
             </div>
           </>
         )}
-        {!list.length && <div className="muted" style={{ fontSize: 15, lineHeight: 1.45 }}>Фото работ помогают клиентам решиться. Добавьте кухню после уборки или обед, который приготовили.</div>}
+        {!list.length && <div className="muted" style={{ fontSize: 15, lineHeight: 1.45 }}>{tr.worksHint}</div>}
         <div className="grow" />
-        <Link href={`/h/${me.id}`} className="btn outline">Посмотреть в профиле</Link>
+        <Link href={`/h/${me.id}`} className="btn outline">{tr.viewInProfile}</Link>
       </div>
 
       <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       <input ref={camVideo} type="file" accept="video/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
       <input ref={gal} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ""; }} />
-      <Sheet open={sheet} onClose={() => setSheet(false)} label="Новая работа">
-        <button className="sheet-item" onClick={() => cam.current?.click()}>Сделать фото</button>
-        <button className="sheet-item" onClick={() => camVideo.current?.click()}>Снять видео <span className="small muted">до минуты</span></button>
-        <button className="sheet-item" onClick={() => gal.current?.click()}>Выбрать из галереи</button>
+      <Sheet open={sheet} onClose={() => setSheet(false)} label={tr.newWork}>
+        <button className="sheet-item" onClick={() => cam.current?.click()}>{tr.takePhoto}</button>
+        <button className="sheet-item" onClick={() => camVideo.current?.click()}>{tr.recordVideo} <span className="small muted">{tr.upToMinute}</span></button>
+        <button className="sheet-item" onClick={() => gal.current?.click()}>{tr.fromGallery}</button>
       </Sheet>
     </main>
   );

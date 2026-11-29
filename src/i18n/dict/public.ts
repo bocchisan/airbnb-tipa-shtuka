@@ -1,0 +1,51 @@
+import { defineDict, ruPlural } from "../define";
+
+export default defineDict({
+  ru: {
+    cabinet: "Кабинет", signIn: "Войти", cityLabel: "Город или район", nearby: "Рядом",
+    found: (n: number) => `${n} ${ruPlural(n, ["помощник", "помощника", "помощников"])}`,
+    sorts: { pays: "По числу оплат", rating: "По оценке", price: "Сначала дешевле" }, sortTitle: "Сортировка",
+    all: "Все", nobodyHere: "Здесь пока никого нет", fromNeighbours: "Помощники из соседних городов", nobody: "Пока никого не нашлось",
+    from: "от ", km: (n: number) => `${n} км`,
+    lookingForWork: "Ищете подработку?", becomeHelper: "Стать помощником",
+    // профиль
+    prevWork: "Предыдущая работа", nextWork: "Следующая работа", watchVideo: (t: string) => `Смотреть видео, ${t}`,
+    share: "Поделиться профилем", linkCopied: "Ссылка скопирована", noWorks: "Фото работ пока нет", workPhoto: "Фото работы", workVideo: "Видео работы",
+    notAccepting: "Сейчас не принимает новые заказы", noReviews: "Отзывов пока нет",
+    allReviews: (n: number) => (n > 1 ? `Все ${n} ${ruPlural(n, ["отзыв", "отзыва", "отзывов"])}` : "Все отзывы"),
+    writeWhatsApp: "Написать в WhatsApp",
+    reportTitle: "Что случилось?", reportLabel: "Жалоба", details: "Подробности", reportSend: "Отправить жалобу", reportSent: "Жалоба отправлена",
+    reasons: { abuse: "Мат или угрозы", fake: "Профиль ненастоящий", fraud: "Мошенничество", other: "Другое" },
+    // работы и видео
+    worksOf: (name: string) => `Работы: ${name}`, works: (n: number) => `${n} ${ruPlural(n, ["работа", "работы", "работ"])}`,
+    watch: "Смотреть", pause: "Пауза", soundOn: "Включить звук", soundOff: "Без звука",
+    // отзывы и профиль клиента
+    reviewsCount: (n: number) => (n ? `${n} ${ruPlural(n, ["отзыв", "отзыва", "отзывов"])}` : "Отзывов пока нет"),
+    notFoundProfile: "Профиль не найден", paymentsWord: (n: number) => ruPlural(n, ["оплата", "оплаты", "оплат"]),
+    helpersWord: (n: number) => ruPlural(n, ["помощник", "помощника", "помощников"]), ratingSince: (since: string) => `оценка · с ${since}`,
+    aboutClient: "Помощники о клиенте", byClient: "Отзывы клиента", noneYet: "Пока нет отзывов",
+    notFound: "Страница не найдена", notFoundText: "Возможно, профиль удалён или ссылка неверная",
+  },
+  he: {
+    cabinet: "האזור שלי", signIn: "כניסה", cityLabel: "עיר או אזור", nearby: "בסביבה",
+    found: (n: number) => (n === 1 ? "עוזר/ת אחד/ת" : `${n} עוזרים`),
+    sorts: { pays: "לפי מספר תשלומים", rating: "לפי דירוג", price: "הזול קודם" }, sortTitle: "מיון",
+    all: "הכול", nobodyHere: "עדיין אין כאן אף אחד", fromNeighbours: "עוזרים מערים סמוכות", nobody: "לא נמצא אף אחד בינתיים",
+    from: "החל מ־", km: (n: number) => `${n} ק״מ`,
+    lookingForWork: "מחפשים עבודה צדדית?", becomeHelper: "להצטרף כעוזר/ת",
+    prevWork: "העבודה הקודמת", nextWork: "העבודה הבאה", watchVideo: (t: string) => `לצפות בסרטון, ${t}`,
+    share: "לשתף את הפרופיל", linkCopied: "הקישור הועתק", noWorks: "עדיין אין תמונות של עבודות", workPhoto: "תמונת עבודה", workVideo: "סרטון עבודה",
+    notAccepting: "כרגע לא מקבל/ת הזמנות חדשות", noReviews: "עדיין אין ביקורות",
+    allReviews: (n: number) => (n > 1 ? `כל ${n} הביקורות` : "כל הביקורות"),
+    writeWhatsApp: "לכתוב בוואטסאפ",
+    reportTitle: "מה קרה?", reportLabel: "דיווח", details: "פרטים", reportSend: "לשלוח דיווח", reportSent: "הדיווח נשלח",
+    reasons: { abuse: "קללות או איומים", fake: "פרופיל לא אמיתי", fraud: "הונאה", other: "אחר" },
+    worksOf: (name: string) => `העבודות של ${name}`, works: (n: number) => (n === 1 ? "עבודה אחת" : `${n} עבודות`),
+    watch: "לצפות", pause: "השהיה", soundOn: "להפעיל קול", soundOff: "בלי קול",
+    reviewsCount: (n: number) => (n ? (n === 1 ? "ביקורת אחת" : `${n} ביקורות`) : "עדיין אין ביקורות"),
+    notFoundProfile: "הפרופיל לא נמצא", paymentsWord: (n: number) => (n === 1 ? "תשלום" : "תשלומים"),
+    helpersWord: (n: number) => (n === 1 ? "עוזר/ת" : "עוזרים"), ratingSince: (since: string) => `דירוג · מאז ${since}`,
+    aboutClient: "מה העוזרים כותבים על הלקוח/ה", byClient: "ביקורות שכתב/ה", noneYet: "עדיין אין ביקורות",
+    notFound: "הדף לא נמצא", notFoundText: "ייתכן שהפרופיל נמחק או שהקישור שגוי",
+  },
+});

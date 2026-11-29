@@ -1,12 +1,15 @@
 "use client";
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { useT } from "@/i18n/client";
 import { clock, SITE_NAME, whatsappLink } from "@/lib/format";
 
 export function Player({ back, src, kind, poster, caption, duration, name, sub, phone }: {
   back: string; src: string; kind: "file" | "iframe"; poster: string | null; caption: string | null;
   duration: number; name: string; sub: string; phone: string;
 }) {
+  const t = useT("public");
+  const c = useT("common");
   const ref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
@@ -31,15 +34,15 @@ export function Player({ back, src, kind, poster, caption, duration, name, sub, 
     <main style={{ position: "fixed", inset: 0, background: "#161616", color: "#fff", display: "flex", flexDirection: "column" }}>
       <div style={{ maxWidth: "var(--page)", width: "100%", margin: "0 auto", flexGrow: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
         <div style={{ padding: "12px 12px 0", display: "flex", justifyContent: "space-between", zIndex: 1 }}>
-          <Link href={back} aria-label="Закрыть" style={{ ...pill, width: 44, padding: 0 }}>
+          <Link href={back} aria-label={c.close} style={{ ...pill, width: 44, padding: 0 }}>
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </Link>
-          {kind === "file" && <button onClick={toggleSound} style={pill} aria-pressed={!muted}>{muted ? "Включить звук" : "Без звука"}</button>}
+          {kind === "file" && <button onClick={toggleSound} style={pill} aria-pressed={!muted}>{muted ? t.soundOn : t.soundOff}</button>}
         </div>
 
         <div style={{ flexGrow: 1, minHeight: 0, position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
           {kind === "iframe" ? (
-            <iframe src={`${src}?autoplay=true&muted=true&poster=${encodeURIComponent(poster ?? "")}`} title={caption ?? "Видео работы"}
+            <iframe src={`${src}?autoplay=true&muted=true&poster=${encodeURIComponent(poster ?? "")}`} title={caption ?? t.workVideo}
               allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture" allowFullScreen
               style={{ border: 0, width: "100%", height: "100%" }} />
           ) : (
@@ -49,7 +52,7 @@ export function Player({ back, src, kind, poster, caption, duration, name, sub, 
                 onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
                 onLoadedMetadata={(e) => isFinite(e.currentTarget.duration) && setLen(e.currentTarget.duration)}
                 style={{ maxWidth: "100%", maxHeight: "100%" }} />
-              <button onClick={toggle} aria-label={playing ? "Пауза" : "Смотреть"} style={{ position: "absolute", inset: 0, border: 0, background: "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <button onClick={toggle} aria-label={playing ? t.pause : t.watch} style={{ position: "absolute", inset: 0, border: 0, background: "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <span aria-hidden="true" style={{ width: 76, height: 76, borderRadius: 38, background: "rgba(255,255,255,0.92)", display: "flex", alignItems: "center", justifyContent: "center", opacity: playing ? 0 : 1, transition: "opacity 0.2s ease" }}>
                   <svg width="28" height="28" viewBox="0 0 24 24" fill="#1A1A1A"><path d="M8 5v14l11-7z" /></svg>
                 </span>
@@ -73,7 +76,7 @@ export function Player({ back, src, kind, poster, caption, duration, name, sub, 
               <span>{clock(len)}</span>
             </div>
           )}
-          <a href={whatsappLink(phone, `Здравствуйте, ${name}! Увидел(а) ваш профиль на ${SITE_NAME}. `)} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: "#fff", color: "var(--ink)", height: 54 }}>Написать в WhatsApp</a>
+          <a href={whatsappLink(phone, c.whatsappFirst(name, SITE_NAME))} target="_blank" rel="noopener noreferrer" className="btn" style={{ background: "#fff", color: "var(--ink)", height: 54 }}>{t.writeWhatsApp}</a>
         </div>
       </div>
     </main>

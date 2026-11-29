@@ -1,4 +1,7 @@
 "use client";
+import { pageLocale } from "@/i18n/client";
+import common from "@/i18n/dict/common";
+import money from "@/i18n/dict/money";
 import { supabaseBrowser } from "./supabase/client";
 
 export type InvoiceRow = {
@@ -19,7 +22,8 @@ export async function namesFor(ids: (string | null)[]): Promise<Record<string, s
   const uniq = [...new Set(ids.filter(Boolean))] as string[];
   if (!uniq.length) return {};
   const { data } = await supabaseBrowser().from("public_people").select("id,name,deleted").in("id", uniq);
-  return Object.fromEntries((data ?? []).map((p) => [p.id, p.deleted ? "Пользователь удалён" : p.name ?? "Без имени"]));
+  const l = pageLocale();
+  return Object.fromEntries((data ?? []).map((p) => [p.id, p.deleted ? common[l].deletedUser : p.name ?? money[l].noName]));
 }
 
 /** Номер оплаты от этого клиента: «11-я оплата от Нины». */

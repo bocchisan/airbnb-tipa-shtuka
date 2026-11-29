@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useLocale, useT } from "@/i18n/client";
+import { cityName } from "@/lib/format";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import type { City } from "@/lib/types";
 
@@ -25,7 +27,7 @@ function matches(cities: City[], q: string): City[] {
   if (!s) return [];
   const norm = (x: string) => x.toLowerCase().replace(/ё/g, "е");
   return cities
-    .filter((c) => norm(c.name_ru).startsWith(s) || c.name_he.startsWith(s) || norm(c.name_ru).includes("-" + s))
+    .filter((c) => norm(c.name_ru).startsWith(s) || c.name_he.startsWith(s) || norm(c.name_ru).includes("-" + s) || c.name_he.includes(" " + s))
     .slice(0, 6);
 }
 
@@ -34,16 +36,19 @@ export function CityInput({ cityId, onPick, className, big, label, autoFocus }: 
   cityId: number | null; onPick: (c: City) => void; className?: string; big?: boolean; label: string; autoFocus?: boolean;
 }) {
   const cities = useCities();
+  const locale = useLocale();
+  const t = useT("components");
   const picked = useMemo(() => cities.find((c) => c.id === cityId) ?? null, [cities, cityId]);
   const [text, setText] = useState<string | null>(null);
-  const shown = text ?? picked?.name_ru ?? "";
-  const list = text != null && text !== picked?.name_ru ? matches(cities, text) : [];
+  const pickedName = picked ? cityName(picked, locale) : "";
+  const shown = text ?? pickedName;
+  const list = text != null && text !== pickedName ? matches(cities, text) : [];
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       <input
         type="text"
         value={shown}
-        placeholder="Город"
+        placeholder={t.city}
         aria-label={label}
         autoComplete="off"
         autoFocus={autoFocus}
@@ -57,7 +62,7 @@ export function CityInput({ cityId, onPick, className, big, label, autoFocus }: 
         }}
       />
       {list.length > 0 && (
-        <div role="listbox" aria-label="Подходящие города" style={{ display: "flex", flexDirection: "column" }}>
+        <div role="listbox" aria-label={t.citiesLabel} style={{ display: "flex", flexDirection: "column" }}>
           {list.map((c) => (
             <button
               key={c.id}
@@ -70,13 +75,13 @@ export function CityInput({ cityId, onPick, className, big, label, autoFocus }: 
                 setText(null);
               }}
             >
-              {c.name_ru}
+              {cityName(c, locale)}
             </button>
           ))}
         </div>
       )}
-      {text != null && text.trim() !== "" && list.length === 0 && text !== picked?.name_ru && cities.length > 0 && (
-        <div className="small muted" style={{ paddingTop: 8 }}>Такого города нет в списке</div>
+      {text != null && text.trim() !== "" && list.length === 0 && text !== pickedName && cities.length > 0 && (
+        <div className="small muted" style={{ paddingTop: 8 }}>{t.noCity}</div>
       )}
     </div>
   );
